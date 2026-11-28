@@ -105,6 +105,20 @@ const AR = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWi
 
 const CARDS = [
 /* ---------------- DDP ---------------- */
+{ id:"N1", t:"DDP", q:"Two GPUs in the same node vs in different nodes: how does the data travel?",
+  what:"<b>Same node</b>: GPU → <b>NVLink</b> → GPU (hundreds of GB/s). <b>Different nodes</b>: GPU → PCIe → <b>NIC</b> → switch → NIC → PCIe → GPU (100–400 Gbit/s per NIC = tens of GB/s, more latency).",
+  how:"NCCL picks the path. In the simple picture an all-reduce sums inside each node over NVLink first, then nodes exchange over the network: per-node network data ≈ 2(n−1)/n × S → 1.0 × S for 2 nodes, 1.5 × S for 4.",
+  so:"A 16-GPU job is fastest on as few nodes as possible (2 × 8 > 4 × 4). That's why jobs ask for whole nodes, and why placement (bin packing) matters.",
+  en:"Inside a node GPUs talk over NVLink; across nodes the data goes through the NIC and the network, which is roughly an order of magnitude slower, so I keep a job on as few nodes as possible.",
+  trap:"\"NVLink connects all GPUs in the cluster\" — no, it stops at the server; between nodes it's the network"},
+
+{ id:"C1", t:"DDP", q:"Which parts of a training step run on the CPU, and which on the GPU?",
+  what:"<b>CPU</b>: sampler, DataLoader, worker processes (dataset[i] + collate), pinned RAM. <b>GPU</b>: forward, backward, optimizer.step(), and NCCL communication.",
+  how:"The batch crosses <b>PCIe</b> once, at <code>xb.cuda()</code> (pinned memory + non_blocking makes that copy async). After that the tensors stay in GPU memory, unless you call <code>.item()</code> / <code>.cpu()</code>, which copies back and makes the CPU wait.",
+  so:"\"GPU utilisation is low\" → first split it: is the CPU side (data loading) too slow, or the GPU side?",
+  en:"Data loading runs on the CPU in worker processes; only the finished batch is copied over PCIe to the GPU, where forward, backward, the update and NCCL all happen.",
+  trap:"\"the sampler / DataLoader runs on the GPU\" — no, they're CPU code"},
+
 { id:"D1", t:"DDP", q:"What do DistributedSampler and DDP each do?",
   what:"Sampler = <b>splits the data (indices)</b>. DDP = <b>keeps the model in sync</b>.",
   how:"The sampler computes a disjoint 1/N set of indices from the rank number — no communication (if the length doesn't divide evenly, it pads by repeating a few indices unless drop_last=True). DDP <b>all-reduces (averages) gradients</b> during backward.",
@@ -209,13 +223,6 @@ const CARDS = [
   en:"Accumulation cuts memory per pass; no_sync cuts all-reduce calls. I wrap all but the last micro-batch in no_sync, so gradients accumulate locally and DDP all-reduces once per optimizer step — same result, a fraction of the communication.",
   trap:"\"no_sync makes the batch smaller\" — no: accumulation shrinks the micro-batch; no_sync only skips communication. (And no_sync on ALL N → never synced.)"},
 
-{ id:"C1", t:"DDP", q:"Which parts of a training step run on the CPU, and which on the GPU?",
-  what:"<b>CPU</b>: sampler, DataLoader, worker processes (dataset[i] + collate), pinned RAM. <b>GPU</b>: forward, backward, optimizer.step(), and NCCL communication.",
-  how:"The batch crosses <b>PCIe</b> once, at <code>xb.cuda()</code> (pinned memory + non_blocking makes that copy async). After that the tensors stay in GPU memory, unless you call <code>.item()</code> / <code>.cpu()</code>, which copies back and makes the CPU wait.",
-  so:"\"GPU utilisation is low\" → first split it: is the CPU side (data loading) too slow, or the GPU side?",
-  en:"Data loading runs on the CPU in worker processes; only the finished batch is copied over PCIe to the GPU, where forward, backward, the update and NCCL all happen.",
-  trap:"\"the sampler / DataLoader runs on the GPU\" — no, they're CPU code"},
-
 { id:"B1", t:"DDP", q:"broadcast vs all-reduce in DDP: what, when, which direction?",
   what:"<b>broadcast</b> = copy rank 0's WEIGHTS to every rank, once, inside <code>DDP(model)</code>. <b>all-reduce</b> = every rank's GRADIENTS summed and averaged, every step during backward.",
   how:"Each rank builds the model itself with random weights (A, B, C, D) → broadcast makes them all A. After that only gradients travel: all-reduce is two-way (every rank sends and receives, e.g. around a ring). Both are run by NCCL.",
@@ -252,11 +259,54 @@ const CARDS = [
   trap:"every rank saving to one path (racing writers), or ddp.state_dict() (keys get a 'module.' prefix and won't load into a plain model)"},
 
 /* ---------------- K8s ---------------- */
+
 { id:"K-a", t:"K8s", q:"What is an object? What is a namespace?",
   what:"Object = one <b>instance</b> of a kind (e.g. Pod \"web\"). Namespace = a <b>name scope</b>.",
   how:"Kind is the class, object is the instance. Names are unique only inside a namespace.",
   so:"A namespace is independent of nodes (doesn't decide where Pods run) and limits no resources by itself.",
   en:"An object is one instance of a kind stored in the cluster; a namespace is a logical name scope — names are unique only inside it, and it's independent of nodes."},
+
+{ id:"K3", t:"K8s", q:"A Pod isn't running. Who said no — the API server or the scheduler?",
+  what:"Two gatekeepers: <b>API server</b> (admission) first, then the <b>scheduler</b>.",
+  how:"API server checks namespace + <b>ResourceQuota</b> (sum of requests in the namespace) → if over: <b>Forbidden</b>, the Pod object is <b>never created</b>. Scheduler looks for a node whose allocatable minus already-requested CPU/memory fits the Pod's requests → if none: Pod exists but stays <b>Pending</b> (FailedScheduling).",
+  so:"Never created → read the error from kubectl / the controller's Events. Pending → kubectl describe pod → Events.",
+  en:"A quota rejection happens at the API server, so the Pod is never created; a scheduling failure leaves the Pod Pending with a FailedScheduling event — two different places to look.",
+  trap:"\"quota is set\" is not a reason — the SUM of requests (used + requested) exceeds the limit",
+  svg:`<svg viewBox="0 0 320 150" style="color:var(--muted)">${AR}
+   <rect class="box" x="4" y="58" width="56" height="32" rx="7"/><text x="12" y="78">apply</text>
+   <rect class="boxA" x="82" y="50" width="96" height="48" rx="8"/><text x="90" y="70" font-weight="700">API server</text><text class="m" x="90" y="88">quota?</text>
+   <rect class="boxA" x="206" y="50" width="96" height="48" rx="8"/><text x="214" y="70" font-weight="700">scheduler</text><text class="m" x="214" y="88">room left?</text>
+   <path class="ln" d="M60 74 H80" marker-end="url(#ah)"/><path class="lnA" d="M178 74 H204" marker-end="url(#ah)"/>
+   <text class="r" x="82" y="26">✗ Forbidden</text><text class="r" x="82" y="40">never created</text>
+   <text class="r" x="206" y="26">✗ Pending</text><text class="r" x="206" y="40">FailedScheduling</text>
+   <text class="g" x="206" y="122">✓ kubelet</text><text class="g" x="206" y="138">→ Running</text></svg>`},
+
+{ id:"K4", t:"K8s", q:"ResourceQuota vs LimitRange vs PriorityClass: who reads each, and when?",
+  what:"<b>ResourceQuota</b> = the namespace's TOTAL budget · <b>LimitRange</b> = per-container defaults and min/max · <b>PriorityClass</b> = importance, used for scheduling order and preemption.",
+  how:"Order for each Pod: API server admission → ① <b>LimitRange</b> fills empty requests/limits → ② PriorityClass name → number → ③ <b>ResourceQuota</b> checks the namespace SUM (over → <b>Forbidden</b>) → stored, Pending → <b>scheduler</b> uses requests + priority (no room → may <b>preempt</b> LOWER-priority Pods, else Pending).",
+  so:"Priority can't get past ResourceQuota: quota is checked earlier, at the API server. Preemption frees NODE room, never quota. An evicted Pod's ReplicaSet controller makes a replacement (new name), which then waits Pending.",
+  en:"LimitRange fills in defaults, ResourceQuota caps the namespace total at admission, and PriorityClass only matters later, in the scheduler: it decides who goes first and who can be preempted.",
+  trap:"\"high priority skips the quota\" — no; and the scheduler doesn't create Pods, the ReplicaSet controller does",
+  svg:`<svg viewBox="0 0 320 150" style="color:var(--muted)">${AR}
+   <rect class="boxA" x="4" y="22" width="190" height="96" rx="8"/><text x="12" y="40" font-weight="700">API server (admission)</text>
+   <text x="14" y="62">① LimitRange: fill</text><text x="14" y="82">② PriorityClass → 1000</text><text x="14" y="102">③ ResourceQuota: sum ≤ hard?</text>
+   <rect class="boxA" x="214" y="40" width="102" height="60" rx="8"/><text x="222" y="60" font-weight="700">scheduler</text><text class="m" x="222" y="78">requests,</text><text class="m" x="222" y="92">priority</text>
+   <path class="lnA" d="M194 70 H212" marker-end="url(#ah)"/>
+   <text class="r" x="12" y="138">✗ Forbidden (never created)</text><text class="r" x="214" y="120">✗ Pending /</text><text class="r" x="214" y="136">preempt lower</text></svg>`},
+
+{ id:"K5", t:"K8s", q:"Spreading vs bin packing: what is fragmentation?",
+  what:"The scheduler <b>filters</b> (which nodes fit?) then <b>scores</b>. <b>Spreading</b> (default, LeastAllocated) = emptiest node. <b>Bin packing</b> (MostAllocated) = fullest node that still fits. <b>Fragmentation</b> = enough free GPUs in total, but in pieces too small for the job.",
+  how:"12 one-GPU Pods on 4 × 8 GPUs: spreading → 5 free on every node (20 free, no node with 8) → a 2 × 8 job is Pending. Bin packing → 2 whole nodes free → it runs.",
+  so:"Pack small jobs so whole nodes stay free for big ones. A 4 × 4 shape would fit the pieces, but more all-reduce crosses the network: start now vs run fast.",
+  en:"I'd bin-pack small GPU jobs so whole nodes stay free; spreading leaves a few free GPUs on every node, which fragments the cluster for multi-GPU jobs.",
+  trap:"\"20 GPUs are free, so a 16-GPU job can start\" — only if the free GPUs are in the shape the Pods ask for (a Pod can't span nodes)"},
+
+{ id:"K6", t:"K8s", q:"Why do multi-Pod training jobs need gang scheduling?",
+  what:"<b>Gang scheduling</b> = all-or-nothing: place every Pod of a job at once, or none (Kueue, Volcano, coscheduling PodGroup). The default scheduler places one Pod at a time.",
+  how:"One at a time: job A and job B each get 2 of 4 Pods → 16 GPUs held idle (DDP can't train until all ranks join) and each waits for GPUs the other holds → <b>deadlock</b>. Gang: A fits whole → runs; B waits holding nothing; A finishes → B runs.",
+  so:"No idle half-jobs, no deadlock. Add <b>reservation</b> or <b>preemption</b> (PriorityClass) so a big job isn't skipped forever by small ones.",
+  en:"A DDP job only makes progress when all its ranks are running, so I'd use gang scheduling: a job gets all its GPUs at once or none, which avoids idle partial allocations and deadlock between big jobs.",
+  trap:"\"giving a big job its GPUs gradually is fine\" — the partial GPUs sit idle, and two big jobs can deadlock"},
 
 { id:"K1b", t:"K8s", q:"Typo in the image name — what happens? describe or logs?",
   what:"<b>The Pod object exists</b>; its <b>container</b> never starts.",
@@ -308,20 +358,8 @@ const CARDS = [
   so:"Kubernetes can't see a hang on its own → you need a throughput-based health check.",
   en:"A crash restarts the container via the kubelet; a deleted Pod is replaced by the ReplicaSet controller (after ~5 minutes of eviction delay if the node was lost); a hang needs a liveness probe, otherwise Kubernetes thinks it's healthy."},
 
-{ id:"K4", t:"K8s", q:"ResourceQuota vs LimitRange vs PriorityClass: who reads each, and when?",
-  what:"<b>ResourceQuota</b> = the namespace's TOTAL budget · <b>LimitRange</b> = per-container defaults and min/max · <b>PriorityClass</b> = importance, used for scheduling order and preemption.",
-  how:"Order for each Pod: API server admission → ① <b>LimitRange</b> fills empty requests/limits → ② PriorityClass name → number → ③ <b>ResourceQuota</b> checks the namespace SUM (over → <b>Forbidden</b>) → stored, Pending → <b>scheduler</b> uses requests + priority (no room → may <b>preempt</b> LOWER-priority Pods, else Pending).",
-  so:"Priority can't get past ResourceQuota: quota is checked earlier, at the API server. Preemption frees NODE room, never quota. An evicted Pod's ReplicaSet controller makes a replacement (new name), which then waits Pending.",
-  en:"LimitRange fills in defaults, ResourceQuota caps the namespace total at admission, and PriorityClass only matters later, in the scheduler: it decides who goes first and who can be preempted.",
-  trap:"\"high priority skips the quota\" — no; and the scheduler doesn't create Pods, the ReplicaSet controller does",
-  svg:`<svg viewBox="0 0 320 150" style="color:var(--muted)">${AR}
-   <rect class="boxA" x="4" y="22" width="190" height="96" rx="8"/><text x="12" y="40" font-weight="700">API server (admission)</text>
-   <text x="14" y="62">① LimitRange: fill</text><text x="14" y="82">② PriorityClass → 1000</text><text x="14" y="102">③ ResourceQuota: sum ≤ hard?</text>
-   <rect class="boxA" x="214" y="40" width="102" height="60" rx="8"/><text x="222" y="60" font-weight="700">scheduler</text><text class="m" x="222" y="78">requests,</text><text class="m" x="222" y="92">priority</text>
-   <path class="lnA" d="M194 70 H212" marker-end="url(#ah)"/>
-   <text class="r" x="12" y="138">✗ Forbidden (never created)</text><text class="r" x="214" y="120">✗ Pending /</text><text class="r" x="214" y="136">preempt lower</text></svg>`},
-
 /* ---------------- Linux ---------------- */
+
 { id:"L1", t:"Linux", q:"Process states R, S, D — and what does the run queue r tell you?",
   what:"R = running or <b>runnable</b> (could run if a CPU were free). S = interruptible sleep (waiting for an event). D = <b>uninterruptible</b> sleep (usually I/O).",
   how:"vmstat r counts R tasks. Compare with the <b>number of cores</b>: r = 12 on 8 cores → more runnable work than CPUs.",
@@ -360,20 +398,6 @@ const CARDS = [
   en:"I start broad with vmstat, find the resource, then the process and thread, drop to strace if needed, and always re-measure after a fix."},
 
 /* ---------------- Design ---------------- */
-{ id:"K3", t:"K8s", q:"A Pod isn't running. Who said no — the API server or the scheduler?",
-  what:"Two gatekeepers: <b>API server</b> (admission) first, then the <b>scheduler</b>.",
-  how:"API server checks namespace + <b>ResourceQuota</b> (sum of requests in the namespace) → if over: <b>Forbidden</b>, the Pod object is <b>never created</b>. Scheduler looks for a node whose allocatable minus already-requested CPU/memory fits the Pod's requests → if none: Pod exists but stays <b>Pending</b> (FailedScheduling).",
-  so:"Never created → read the error from kubectl / the controller's Events. Pending → kubectl describe pod → Events.",
-  en:"A quota rejection happens at the API server, so the Pod is never created; a scheduling failure leaves the Pod Pending with a FailedScheduling event — two different places to look.",
-  trap:"\"quota is set\" is not a reason — the SUM of requests (used + requested) exceeds the limit",
-  svg:`<svg viewBox="0 0 320 150" style="color:var(--muted)">${AR}
-   <rect class="box" x="4" y="58" width="56" height="32" rx="7"/><text x="12" y="78">apply</text>
-   <rect class="boxA" x="82" y="50" width="96" height="48" rx="8"/><text x="90" y="70" font-weight="700">API server</text><text class="m" x="90" y="88">quota?</text>
-   <rect class="boxA" x="206" y="50" width="96" height="48" rx="8"/><text x="214" y="70" font-weight="700">scheduler</text><text class="m" x="214" y="88">room left?</text>
-   <path class="ln" d="M60 74 H80" marker-end="url(#ah)"/><path class="lnA" d="M178 74 H204" marker-end="url(#ah)"/>
-   <text class="r" x="82" y="26">✗ Forbidden</text><text class="r" x="82" y="40">never created</text>
-   <text class="r" x="206" y="26">✗ Pending</text><text class="r" x="206" y="40">FailedScheduling</text>
-   <text class="g" x="206" y="122">✓ kubelet</text><text class="g" x="206" y="138">→ Running</text></svg>`},
 
 { id:"X1", t:"Design", q:"Six steps for designing a system?",
   what:"requirements → <b>numbers</b> → high-level → deep dive → <b>trade-offs</b> → <b>failures</b>.",
@@ -386,7 +410,7 @@ const CARDS = [
   what:"<b>Prevent / contain / recover</b>.",
   how:"Prevent: try/catch at the thread boundary, sanitizers. Contain: a process boundary so one crash can't take everything down. Recover: supervised restart + metrics/alerts + backoff.",
   so:"A C++ segfault kills the whole process, because threads share memory.",
-  en:"I'd prevent it with exception handling and sanitizers, contain it with a process boundary so one crash can't take everything down, and recover with a supervised restart plus metrics and alerts."},
+  en:"I'd prevent it with exception handling and sanitizers, contain it with a process boundary so one crash can't take everything down, and recover with a supervised restart plus metrics and alerts."}
 ];
 
 /* ---------- state ---------- */

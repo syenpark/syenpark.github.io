@@ -128,17 +128,33 @@
   <h1>ML Platform Interactive Labs</h1>
   <p class="sub">Press the buttons and watch what each component does. <a href="flashcards.html">← Flashcards</a></p>
   <nav class="toc2">
-    <div class="tocrow"><span class="toclbl">Training (DDP)</span><a href="#lab11a">1 · One DDP step (map)</a><a href="#lab1">2 · DataLoader loop</a><a href="#lab2">3 · Sampler on/off</a><a href="#lab6">4 · set_epoch</a><a href="#lab7">5 · workers</a><a href="#lab3">6 · persistent_workers</a><a href="#lab5">7 · zero_grad</a><a href="#lab11">8 · buckets &amp; hooks</a><a href="#lab10">9 · no_sync</a><a href="#lab16">10 · checkpoint</a></div>
-    <div class="tocrow"><span class="toclbl">Kubernetes</span><a href="#lab13">1 · who reads which field</a><a href="#lab4">2 · Deployment + Service</a><a href="#lab8">3 · who said no?</a></div>
+    <div class="tocrow"><span class="toclbl">Training (DDP)</span><a href="#lab0">1 · cluster: NVLink vs network</a><a href="#lab11a">2 · One DDP step (map)</a><a href="#lab1">3 · DataLoader loop</a><a href="#lab2">4 · Sampler on/off</a><a href="#lab6">5 · set_epoch</a><a href="#lab7">6 · workers</a><a href="#lab3">7 · persistent_workers</a><a href="#lab5">8 · zero_grad</a><a href="#lab11">9 · buckets &amp; hooks</a><a href="#lab10">10 · no_sync</a><a href="#lab16">11 · checkpoint</a></div>
+    <div class="tocrow"><span class="toclbl">Kubernetes</span><a href="#lab13">1 · who reads which field</a><a href="#lab8">2 · who said no?</a><a href="#lab17">3 · spreading vs bin packing</a><a href="#lab18">4 · gang scheduling</a><a href="#lab4">5 · Deployment + Service</a></div>
     <div class="tocrow"><span class="toclbl">Linux</span><a href="#lab14">1 · vmstat in hardware</a><a href="#lab15">2 · network layers</a><a href="#lab9">3 · diagnose with vmstat</a></div>
   </nav>
 </header>
 <main>
 <details class="area" id="area-training" open>
-<summary>Training (DDP) <span class="cnt">10 labs</span></summary>
+<summary>Training (DDP) <span class="cnt">11 labs</span></summary>
+<section id="lab0">
+  <span class="tag">DDP · N1</span>
+  <h2>Training 1 · The cluster: GPUs inside a node vs across nodes</h2>
+  <p class="why"><b>Big picture first.</b> A <b>cluster</b> = several <b>nodes</b> (servers). Each node here has <b>8 GPUs</b>. Inside a node, GPUs talk over <b>NVLink</b> (a direct GPU-to-GPU cable; an NVSwitch connects all 8). Between nodes, data has to leave the GPU, go over <b>PCIe</b> to the node's <b>network card (NIC)</b>, through a <b>switch</b>, and into the other node the same way. NCCL picks the path for you. Pick a case:</p>
+  <div class="controls" id="l0btns">
+    <button data-m="same" aria-pressed="true">same node: GPU 0 → GPU 1</button>
+    <button data-m="cross" aria-pressed="false">different nodes</button>
+    <button data-m="j2" aria-pressed="false">16-GPU job as 2 nodes × 8</button>
+    <button data-m="j4" aria-pressed="false">16-GPU job as 4 nodes × 4</button>
+  </div>
+  <svg id="l0" viewBox="0 0 340 300" aria-label="cluster of 4 nodes"></svg>
+  <dl class="rf" id="l0rf"></dl>
+  <div class="say" id="l0say"></div>
+  <p class="so"><b>So what:</b> GPUs in the same node share a fast road (NVLink, hundreds of GB/s). GPUs in different nodes use a much slower road (the network: 100–400 Gbit/s per NIC = tens of GB/s, plus more latency). So a multi-GPU job is fastest when it uses <b>as few nodes as possible</b> (2 × 8 rather than 4 × 4). That's why a job may ask for <b>whole nodes</b>, and why the scheduler's placement matters (Kubernetes 3–4).</p>
+</section>
+
 <section id="lab11a">
   <span class="tag">DDP · D10</span>
-  <h2>Training 1 · One DDP training step: where does the data go, and who calls whom?</h2>
+  <h2>Training 2 · One DDP training step: where does the data go, and who calls whom?</h2>
   <p class="why">4 ranks (one process + one GPU each, <code>torchrun --nproc_per_node=4</code>), a 6-layer model (L1–L6), 3 gradient buckets. The big map is <b>rank 0</b>: <b>CPU</b> (processes + RAM) on top, <b>GPU</b> (memory + 2 streams) below, joined by <b>PCIe</b>. The cards at the bottom are <b>ranks 1–3</b>, doing the same steps at the same time, so you can see what's <b>different</b> (data, gradients) and what's <b>the same</b> (weights). The <b>comm stream</b> is where <b>NCCL</b>, the GPU-to-GPU communication library, runs all-reduce and broadcast. Each press runs one part of the loop: the <b>●</b> shows data moving, <b>calls</b> shows which functions run, in order, and <b>reads</b> shows which settings they read.</p>
   <div class="controls"><button class="primary" id="l11anext">Next ▶</button><button id="l11aback">◀ Back</button><button id="l11areset">Reset</button></div>
   <svg id="l11a" viewBox="0 0 340 502" aria-label="hardware map of one DDP step"></svg>
@@ -150,7 +166,7 @@
 
 <section id="lab1">
   <span class="tag">DDP · DL1</span>
-  <h2>Training 2 · Who drives <code>for xb, yb in loader</code>?</h2>
+  <h2>Training 3 · Who drives <code>for xb, yb in loader</code>?</h2>
   <svg class="hw" id="hw-lab1" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <p class="why">Step through one rank (rank 0 of 2, batch_size = 3). Watch who asks whom.</p>
   <svg id="l1" viewBox="0 0 340 250" aria-label="DataLoader loop"></svg>
@@ -165,7 +181,7 @@
 
 <section id="lab2">
   <span class="tag">DDP · D1 / D2</span>
-  <h2>Training 3 · What changes when you remove the DistributedSampler?</h2>
+  <h2>Training 4 · What changes when you remove the DistributedSampler?</h2>
   <svg class="hw" id="hw-lab2" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <p class="why">Two ranks, a dataset of 8 samples. Toggle the sampler and run one epoch.</p>
   <div class="controls">
@@ -185,7 +201,7 @@
 
 <section id="lab6">
   <span class="tag">DDP · W2</span>
-  <h2>Training 4 · What does <code>set_epoch</code> change — and why don't ranks overlap?</h2>
+  <h2>Training 5 · What does <code>set_epoch</code> change — and why don't ranks overlap?</h2>
   <svg class="hw" id="hw-lab6" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <p class="why">10 samples (1–10), 2 ranks. <code>DistributedSampler</code> does 3 things on <b>every rank</b>: ① start from the full list, ② shuffle it with a seed, ③ keep only <b>its own positions</b> (rank 0: 1st, 3rd, 5th… · rank 1: 2nd, 4th, 6th…). The split is by <b>position</b>, not by value.</p>
   <div class="controls">
@@ -203,7 +219,7 @@
 
 <section id="lab7">
   <span class="tag">DDP · W1</span>
-  <h2>Training 5 · What do DataLoader workers do while the GPU trains?</h2>
+  <h2>Training 6 · What do DataLoader workers do while the GPU trains?</h2>
   <svg class="hw" id="hw-lab7" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <p class="why">One rank. Loading a batch takes 2 units of CPU time; training on it takes 1 unit of GPU time.</p>
   <div class="controls">
@@ -223,7 +239,7 @@
 
 <section id="lab3">
   <span class="tag">DDP · U2 / M1</span>
-  <h2>Training 6 · Where did the 24 seconds go?</h2>
+  <h2>Training 7 · Where did the 24 seconds go?</h2>
   <svg class="hw" id="hw-lab3" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <p class="why">Proportions from my <code>dataloader_benchmark.py</code> run (2 epochs, 2 workers). Toggle the setting and play.</p>
   <div class="controls">
@@ -243,7 +259,7 @@
 
 <section id="lab5">
   <span class="tag">DDP · W2</span>
-  <h2>Training 7 · Why <code>zero_grad()</code> every step?</h2>
+  <h2>Training 8 · Why <code>zero_grad()</code> every step?</h2>
   <svg class="hw" id="hw-lab5" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <p class="why">Three training steps. Each <code>backward()</code> produces a fresh gradient — watch what lands in <code>.grad</code>.</p>
   <div class="controls">
@@ -260,7 +276,7 @@
 
 <section id="lab11">
   <span class="tag">DDP · D10</span>
-  <h2>Training 8 · Buckets &amp; hooks: when does all-reduce start?</h2>
+  <h2>Training 9 · Buckets &amp; hooks: when does all-reduce start?</h2>
   <svg class="hw" id="hw-lab11" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <div class="rk">
     <p class="why"><b>First: who exchanges gradients?</b> A <b>rank</b> = one training <b>process</b>. On GPUs it's one rank per GPU, but a rank can also run on the CPU. Each rank trains on <b>different samples</b>, so each gets a <b>different gradient</b>. All-reduce turns them into the same average. Pick a setup:</p>
@@ -272,7 +288,7 @@
     <svg id="l11r" viewBox="0 0 340 128" aria-label="ranks and all-reduce"></svg>
     <div class="say" id="l11rsay"></div>
   </div>
-  <p class="why"><b>compute</b> = backward kernels on the GPU (producer). <b>comm</b> = the GPU's <b>comm stream</b>, where NCCL exchanges a full bucket with the other GPUs (consumer). The data travels over <b>NVLink</b> between GPUs in the same machine, or over the <b>network card</b> (InfiniBand / Ethernet) between machines. They run at the same time on separate GPU streams. New to hooks/NCCL? Do Training 1 first.</p>
+  <p class="why"><b>compute</b> = backward kernels on the GPU (producer). <b>comm</b> = the GPU's <b>comm stream</b>, where NCCL exchanges a full bucket with the other GPUs (consumer). The data travels over <b>NVLink</b> between GPUs in the same machine, or over the <b>network card</b> (InfiniBand / Ethernet) between machines. They run at the same time on separate GPU streams. New to hooks/NCCL? Do Training 2 first.</p>
   <p class="why"><b>NCCL</b> (NVIDIA Collective Communications Library) is the library that actually moves the data between GPUs. It runs collective operations such as all-reduce and broadcast as GPU kernels and picks the fastest path (NVLink, PCIe or the network). DDP's Reducer only <i>asks</i> for "all-reduce bucket A"; NCCL does it. You select it with <code>init_process_group(backend="nccl")</code>.</p>
   <p class="why">A 6-layer model. <code>backward()</code> runs from the <b>last</b> layer (L6) to the first (L1); each layer's gradient takes 1 time unit. Every all-reduce costs a fixed 1.1 units of overhead + 0.25 per layer it carries. One press = one layer's gradient is ready.</p>
   <div class="controls">
@@ -298,9 +314,9 @@
 
 <section id="lab10">
   <span class="tag">DDP · D9</span>
-  <h2>Training 9 · Gradient accumulation: all-reduce every micro-batch, or once?</h2>
+  <h2>Training 10 · Gradient accumulation: all-reduce every micro-batch, or once?</h2>
   <svg class="hw" id="hw-lab10" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
-  <p class="why">Goal: one weight update from <b>128 samples</b> per rank. 2 ranks; each backward sends gradients in 2 buckets (buckets: Training 8). Two separate knobs: <b>accumulation</b> (feed 32 at a time, step every 4) cuts <b>memory</b>; <b>no_sync</b> cuts <b>communication</b>.</p>
+  <p class="why">Goal: one weight update from <b>128 samples</b> per rank. 2 ranks; each backward sends gradients in 2 buckets (buckets: Training 9). Two separate knobs: <b>accumulation</b> (feed 32 at a time, step every 4) cuts <b>memory</b>; <b>no_sync</b> cuts <b>communication</b>.</p>
   <dl class="terms">
     <dt>iteration</dt><dd>one pass of the <code>for</code> loop = one <b>micro-batch</b> (32 samples) = 1 forward + 1 <b>backward</b>. Press Next once = one iteration.</dd>
     <dt>optimizer step</dt><dd>one <b>weight update</b> (<code>optimizer.step()</code>). With ACCUM = 4 it happens once every <b>4 iterations</b>.</dd>
@@ -328,7 +344,7 @@
 
 <section id="lab16">
   <span class="tag">DDP · D11</span>
-  <h2>Training 10 · Checkpoint &amp; resume: who writes, who reads, what's inside</h2>
+  <h2>Training 11 · Checkpoint &amp; resume: who writes, who reads, what's inside</h2>
   <p class="why">4 ranks train for 4 epochs; a checkpoint is saved at the end of each epoch. In epoch 2 every rank dies. Press Next to see the save, the barrier, the crash and the resume. The two bug buttons show the classic mistakes.</p>
   <div class="controls" id="l16btns">
     <button data-m="ok" aria-pressed="true">correct</button>
@@ -347,7 +363,7 @@
 </details>
 
 <details class="area" id="area-k8s" open>
-<summary>Kubernetes <span class="cnt">3 labs</span></summary>
+<summary>Kubernetes <span class="cnt">5 labs</span></summary>
 <section id="lab13">
   <span class="tag">K8s · K1–K4</span>
   <h2>Kubernetes 1 · From <code>kubectl apply</code> to traffic: who reads which field?</h2>
@@ -361,24 +377,9 @@
   <p class="so"><b>So what:</b> every K8s answer has three parts: <b>who</b> acts (API server admission / a controller / the scheduler / the kubelet / kube-proxy), <b>which field</b> it reads, and <b>where the failure shows up</b>. Admission refuses → Forbidden, nothing created (if a controller made the request, look at its Events). Scheduler can't place → Pending. kubelet trouble → ImagePullBackOff, CrashLoopBackOff, OOMKilled.</p>
 </section>
 
-<section id="lab4">
-  <span class="tag">K8s · K2a / K2b / K2d</span>
-  <h2>Kubernetes 2 · Delete a Pod, crash a container, send a request</h2>
-  <p class="why">A Deployment (replicas: 3) behind a ClusterIP Service. Try each button.</p>
-  <svg id="l4" viewBox="0 0 340 250" aria-label="deployment and service"></svg>
-  <div class="controls">
-    <button class="primary" id="l4req">Send request</button>
-    <button id="l4del">Delete a Pod</button>
-    <button id="l4crash">Crash a container</button>
-  </div>
-  <div class="say" id="l4say">The client only knows the name <b>web</b>.</div>
-  <p class="so"><b>So what:</b> deleted Pod → the <b>ReplicaSet controller</b> (the Deployment owns a ReplicaSet) creates a new Pod (new name, same label) · crashed process → the <b>kubelet</b> restarts the container (same name, RESTARTS +1) · the Service routes by <b>label</b>, so the client never notices.</p>
-
-</section>
-
 <section id="lab8">
   <span class="tag">K8s · K3</span>
-  <h2>Kubernetes 3 · A Pod isn't running — who said no?</h2>
+  <h2>Kubernetes 2 · A Pod isn't running — who said no?</h2>
   <p class="why">Namespace with a ResourceQuota of 1 CPU (0.6 already used by other Pods). The only node has 8 allocatable CPUs, 5 already requested by other Pods → 3 unrequested. Pick a request and submit.</p>
   <div class="controls">
     <button id="l8q" aria-pressed="true">quota: on</button>
@@ -390,6 +391,74 @@
   <svg id="l8" viewBox="0 0 340 170" aria-label="admission vs scheduling"></svg>
   <div class="say" id="l8say">Pick a CPU request.</div>
   <p class="so"><b>So what:</b> over the quota → the <b>API server</b> rejects it (Forbidden) and the Pod is <b>never created</b>. Fits the quota but no node has room → the Pod exists and stays <b>Pending</b>; <code>kubectl describe pod</code> shows FailedScheduling.</p>
+
+</section>
+
+<section id="lab17">
+  <span class="tag">K8s · K5</span>
+  <h2>Kubernetes 3 · Where do Pods land? Spreading vs bin packing</h2>
+  <p class="why"><b>Setup:</b> 4 nodes × 8 GPUs = 32 GPUs, all free. Twelve 1-GPU Pods arrive one by one, then a 16-GPU training job (DDP). For every Pod the <b>scheduler</b> does two things: <b>filter</b> (which nodes have enough free GPUs?) and <b>score</b> (of those, which is best?). The scoring <b>policy</b> decides the picture. Pick a policy and a job shape, then press Next.</p>
+  <dl class="terms">
+    <dt>spreading</dt><dd>put each Pod on the <b>emptiest</b> node (Kubernetes default: <code>LeastAllocated</code>). Spreads load, but leaves a little free space on <i>every</i> node.</dd>
+    <dt>bin packing</dt><dd>put each Pod on the <b>fullest</b> node that still fits (<code>MostAllocated</code>, set in the scheduler's NodeResourcesFit plugin). Keeps <b>whole nodes</b> empty.</dd>
+    <dt>fragmentation</dt><dd>enough free GPUs <b>in total</b>, but scattered in pieces too small for the job. The free GPUs exist, yet the job can't use them.</dd>
+  </dl>
+  <div class="controls" id="l17pol">
+    <button data-p="spread" aria-pressed="true">spreading (default)</button>
+    <button data-p="pack" aria-pressed="false">bin packing</button>
+  </div>
+  <div class="controls" id="l17shape">
+    <button data-s="2" aria-pressed="true">job = 2 Pods × 8 GPUs</button>
+    <button data-s="4" aria-pressed="false">job = 4 Pods × 4 GPUs</button>
+  </div>
+  <div class="controls"><button class="primary" id="l17next">Next ▶</button><button id="l17play">Play all</button><button id="l17reset">Reset</button></div>
+  <svg id="l17" viewBox="0 0 340 236" aria-label="pod placement on 4 nodes"></svg>
+  <div class="now" id="l17now"></div>
+  <div class="meter">
+    <div>free GPUs (total)<strong id="l17free">32</strong></div>
+    <div>16-GPU job<strong id="l17job">–</strong></div>
+  </div>
+  <div class="say" id="l17say"></div>
+  <p class="so"><b>So what:</b> the <b>same 12 small Pods</b> leave very different free space. Spreading → 5 free GPUs on every node: 20 free, but no node has 8 → a 2 × 8 job stays <b>Pending</b> (fragmentation). Bin packing → 2 whole nodes free → it runs. Asking for 4 × 4 instead fits the scattered space, but then more of its all-reduce crosses the slower network (Training 1). Trade-off: <b>start now</b> vs <b>run fast</b>.</p>
+</section>
+
+<section id="lab18">
+  <span class="tag">K8s · K6</span>
+  <h2>Kubernetes 4 · A job of many Pods: one at a time vs gang scheduling</h2>
+  <p class="why"><b>Setup:</b> 4 nodes × 8 GPUs. Small, long-running jobs already use 3 GPUs on every node → <b>5 free per node, 20 free</b>. Two DDP jobs, <b>A</b> and <b>B</b>, arrive together. Each is 4 Pods × 4 GPUs = 16 GPUs, and <b>a DDP job can't train until all of its Pods are running</b> (every rank waits for the others at start-up). The default scheduler places <b>one Pod at a time</b> and doesn't know Pods belong together.</p>
+  <dl class="terms">
+    <dt>partial allocation</dt><dd>some of a job's Pods are placed, the rest wait. The placed ones <b>hold their GPUs idle</b>.</dd>
+    <dt>deadlock</dt><dd>two jobs each hold part of what they need and wait for each other's GPUs → <b>neither ever starts</b>.</dd>
+    <dt>gang scheduling</dt><dd><b>all-or-nothing</b>: place every Pod of a job at once, or none of them (Kueue, Volcano, or the scheduler's coscheduling plugin with a PodGroup).</dd>
+    <dt>reservation / preemption</dt><dd>so a big job isn't skipped forever: <b>reserve</b> GPUs for it as they free up, or <b>preempt</b> (evict) lower-priority Pods (PriorityClass).</dd>
+  </dl>
+  <div class="controls" id="l18m">
+    <button data-m="one" aria-pressed="true">default: one Pod at a time</button>
+    <button data-m="gang" aria-pressed="false">gang scheduling</button>
+  </div>
+  <div class="controls"><button class="primary" id="l18next">Next ▶</button><button id="l18reset">Reset</button></div>
+  <svg id="l18" viewBox="0 0 340 250" aria-label="gang scheduling"></svg>
+  <div class="now" id="l18now"></div>
+  <div class="meter">
+    <div>GPUs held but idle<strong id="l18idle">0</strong></div>
+    <div>jobs training<strong id="l18run">0</strong></div>
+  </div>
+  <div class="say" id="l18say"></div>
+  <p class="so"><b>So what:</b> one Pod at a time, A and B each get half their Pods: 16 GPUs are <b>held but idle</b>, and both wait for each other forever (<b>deadlock</b>). Gang scheduling asks "do <b>all</b> 4 Pods fit right now?" A does → it starts whole. B doesn't → it waits <b>holding nothing</b>, so the free GPUs stay usable by small jobs. When A finishes, B starts. Add reservation or priority so B can't be skipped forever.</p>
+</section>
+
+<section id="lab4">
+  <span class="tag">K8s · K2a / K2b / K2d</span>
+  <h2>Kubernetes 5 · Delete a Pod, crash a container, send a request</h2>
+  <p class="why">A Deployment (replicas: 3) behind a ClusterIP Service. Try each button.</p>
+  <svg id="l4" viewBox="0 0 340 250" aria-label="deployment and service"></svg>
+  <div class="controls">
+    <button class="primary" id="l4req">Send request</button>
+    <button id="l4del">Delete a Pod</button>
+    <button id="l4crash">Crash a container</button>
+  </div>
+  <div class="say" id="l4say">The client only knows the name <b>web</b>.</div>
+  <p class="so"><b>So what:</b> deleted Pod → the <b>ReplicaSet controller</b> (the Deployment owns a ReplicaSet) creates a new Pod (new name, same label) · crashed process → the <b>kubelet</b> restarts the container (same name, RESTARTS +1) · the Service routes by <b>label</b>, so the client never notices.</p>
 
 </section>
 
@@ -1030,12 +1099,12 @@ const hwMap = (id, on = {}) => {
       mv: [["main", "idx"]],
       calls: ["sampler.set_epoch(e)", "stores epoch = e"],
       reads: ["sampler: epoch"],
-      say: "<b>Each epoch.</b> <code>set_epoch</code> only <b>stores</b> the epoch number. When the loop starts iterating, every rank shuffles the whole index list with seed = seed + epoch (<b>same order everywhere</b>) and keeps <b>its own positions</b>: every 4th one, starting at its rank number. Four disjoint quarters (Training 4). The chip in RAM is only that <b>list of index numbers</b> — no data yet; the samples are read in the next step."},
+      say: "<b>Each epoch.</b> <code>set_epoch</code> only <b>stores</b> the epoch number. When the loop starts iterating, every rank shuffles the whole index list with seed = seed + epoch (<b>same order everywhere</b>) and keeps <b>its own positions</b>: every 4th one, starting at its rank number. Four disjoint quarters (Training 5). The chip in RAM is only that <b>list of index numbers</b> — no data yet; the samples are read in the next step."},
     {code: [8], z: {main: "next(loader)", workers: "dataset[i] ×32, collate", ram: 1, others: 1}, c: {W: ["p", "W·A"], bA: "p", bB: "p", bC: "p", idx: ["p", "idx: my ¼"], samples: "h", batch: "h"}, o: {W: ["p", "W·A"], d: ["h", "batch {i}"]},
       mv: [["idx", "wk"], ["wk", "batch"]],
       calls: ["next(loader)", "sampler → 32 indices", "worker: dataset[i] × 32", "collate → shared memory", "pin thread → pinned RAM"],
       reads: ["DataLoader: batch_size=32, num_workers=2, pin_memory=True, persistent_workers=False, collate_fn", "sampler: seed + epoch, rank, num_replicas"],
-      say: "<b>Data, on the CPU.</b> A <b>worker process</b> calls your <code>dataset[i]</code> 32 times and collates one batch; a pin-memory thread copies it into <b>pinned RAM</b> (Training 2, 5). Every other rank does the same with <b>its</b> indices → <b>4 different batches</b>. This is where DDP's speedup comes from: each GPU works on different samples."},
+      say: "<b>Data, on the CPU.</b> A <b>worker process</b> calls your <code>dataset[i]</code> 32 times and collates one batch; a pin-memory thread copies it into <b>pinned RAM</b> (Training 3, 5). Every other rank does the same with <b>its</b> indices → <b>4 different batches</b>. This is where DDP's speedup comes from: each GPU works on different samples."},
     {code: [9], z: {main: "xb.cuda()", ram: 1, pcie: 1, mem: 1, others: 1}, c: {W: ["p", "W·A"], bA: "p", bB: "p", bC: "p", idx: ["p", "idx: my ¼"], batch: "p", xb: "h"}, o: {W: ["p", "W·A"], d: ["h", "xb {i}"]},
       mv: [["batch", "pcie", "xb"]],
       calls: ["xb.cuda()", "PCIe copy: batch → GPU", "xb in GPU memory"],
@@ -1060,7 +1129,7 @@ const hwMap = (id, on = {}) => {
       mv: [["compute", "grad"], ["grad", "bB"], ...OTHERSg(["bB", "comm", "link"]), ...BACK(["link", "comm", "bB"])],
       calls: ["autograd: L4, L3", "hooks → bucket B", "Reducer: B full", "all_reduce(B, async)", "NCCL ⇄ all ranks"],
       reads: ["DDP: bucket_cap_mb"],
-      say: "<b>Overlap.</b> While NCCL was exchanging A on the comm stream, the compute stream kept going: L4, then L3. Now B is full → its all-reduce starts, again on every rank (Training 8 shows this as a timeline)."},
+      say: "<b>Overlap.</b> While NCCL was exchanging A on the comm stream, the compute stream kept going: L4, then L3. Now B is full → its all-reduce starts, again on every rank (Training 9 shows this as a timeline)."},
     {code: [12], z: {main: "loss.backward()", compute: "L2, L1 grads", mem: 1, comm: "all_reduce(C) ⇄", link: 1, others: 1}, c: {W: ["p", "W·A"], xb: "p", act: "p", grad: ["h", ".grad all layers"], bA: ["p", "A ✓ avg"], bB: ["p", "B ✓ avg"], bC: ["h", "C full ⇄"]}, o: {W: ["p", "W·A"], d: ["p", "xb {i}"], g: ["h", "g{i} · C ⇄"]},
       mv: [["compute", "grad"], ["grad", "bC"], ...OTHERSg(["bC", "comm", "link"]), ...BACK(["link", "comm", "bC"])],
       calls: ["autograd: L2, L1", "hooks → bucket C", "Reducer: C full", "all_reduce(C, async)", "NCCL ⇄ all ranks"],
@@ -1637,7 +1706,194 @@ const hwMap = (id, on = {}) => {
   draw();
 })();
 
-/* ===================== LAB 16 (Training 10: checkpoint & resume) ===================== */
+/* ===================== LAB 0 (Training 1: cluster, NVLink vs network) ===================== */
+(() => {
+  const svg = document.getElementById("l0"), say = document.getElementById("l0say"), rf = document.getElementById("l0rf");
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const Y = [24, 92, 160, 228], gx = k => 52 + k * 21, GW = 17, NC = ["var(--accent)", "var(--r1)", "var(--r2)", "var(--r3)"];
+  let mode = "same";
+  const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
+  const D = {
+    same: {rf: [["path", "GPU 0 → <b>NVLink</b> → GPU 1. Never leaves the node, never touches the CPU."], ["speed", "<b>hundreds of GB/s</b> per GPU, very low latency"], ["used for", "all-reduce among the GPUs of <b>one</b> node"]],
+      say: "<b>Same node.</b> The two GPUs are wired to each other through <b>NVLink</b> (and an NVSwitch that links all 8). NCCL sends the gradient straight from one GPU's memory to the other's."},
+    cross: {rf: [["path", "GPU → <b>PCIe</b> → <b>NIC</b> → cable → <b>switch</b> → cable → NIC → PCIe → GPU"], ["speed", "100–400 Gbit/s per NIC ≈ <b>tens of GB/s</b>: often ~10× slower than NVLink, and more latency"], ["note", "GPUDirect RDMA lets the NIC read GPU memory directly (no copy through the CPU), but it's still the network road"]],
+      say: "<b>Different nodes.</b> NVLink stops at the edge of the server. To reach a GPU in another node the data goes out through the <b>network card</b> (InfiniBand or Ethernet), through the <b>switch</b>, and back in. Same NCCL call, much slower road."},
+    j2: {rf: [["how", "1) inside each node, 8 GPUs sum over <b>NVLink</b> · 2) the <b>2 nodes</b> exchange their sums over the <b>network</b> · 3) each node shares the result back over NVLink"], ["network data", "per node ≈ 2(n−1)/n × S = <b>1.0 × S</b> (S = gradient size, n = 2 nodes)"], ["nodes involved", "2"]],
+      say: "<b>16 GPUs on 2 full nodes.</b> Most of the all-reduce happens on the fast NVLink inside each node; only one exchange between the 2 nodes crosses the network. (Simple picture: sum inside the node first, then between nodes.)"},
+    j4: {rf: [["how", "same 3 phases, but only <b>4 GPUs</b> per node share NVLink, and <b>4 nodes</b> exchange over the network"], ["network data", "per node ≈ 2(4−1)/4 × S = <b>1.5 × S</b>: 50% more than 2 × 8"], ["nodes involved", "4: more hops, and more chances that one slow or failed node holds everyone up"]],
+      say: "<b>16 GPUs as 4 × 4.</b> It works (DDP doesn't care how ranks are spread), but more of every step's all-reduce goes over the slow network, so <b>each step takes longer</b>. Trade-off vs 2 × 8: it may <b>start sooner</b> (fits in scattered free GPUs), but it <b>runs slower</b>."},
+  };
+  function dot(path, color, begin, dur) {
+    const c = el("circle", {r: 5, fill: color, stroke: "var(--card)", "stroke-width": 1.5, cx: 0, cy: 0});
+    c.setAttribute("visibility", "hidden");
+    c.appendChild(el("set", {attributeName: "visibility", to: "visible", begin: begin + "s", fill: "freeze"}));
+    c.appendChild(el("animateMotion", {dur: dur + "s", begin: begin + "s", repeatCount: "indefinite", path}));
+    svg.appendChild(c);
+  }
+  function draw() {
+    svg.innerHTML = "";
+    const job = (i, k) => mode === "j2" ? i < 2 : mode === "j4" ? k < 4 : false;
+    const hot = (i, k) => (mode === "same" && i === 0 && k < 2) || (mode === "cross" && i < 2 && k === 0);
+    const net = mode !== "same", usedN = mode === "j2" ? [0, 1] : mode === "j4" ? [0, 1, 2, 3] : mode === "cross" ? [0, 1] : [];
+    T(4, 14, "cluster: 4 nodes × 8 GPUs = 32 GPUs", "m", 10.5);
+    svg.appendChild(el("rect", {x: 284, y: 24, width: 50, height: 266, rx: 8, class: net ? "boxA" : "box"}));
+    T(309, 152, "switch", net ? "a b" : "b", 11, "middle"); T(309, 166, "(network)", "m", 9, "middle");
+    Y.forEach((y, i) => {
+      svg.appendChild(el("rect", {x: 2, y, width: 256, height: 62, rx: 8, class: "box"}));
+      T(7, y + 16, `node ${i + 1}`, "b", 11);
+      const nvOn = mode === "same" ? i === 0 : (mode === "j2" || mode === "j4") && usedN.includes(i);
+      T(7, y + 38, "NVLink", nvOn ? "a b" : "m", 9);
+      const pcOn = mode === "cross" ? i < 2 : false;
+      T(7, y + 54, "PCIe", pcOn ? "a b" : "m", 9);
+      svg.appendChild(el("rect", {x: 50, y: y + 30, width: 170, height: 8, rx: 3, fill: nvOn ? "var(--accent)" : "var(--chip)", opacity: nvOn ? .55 : 1}));
+      svg.appendChild(el("path", {d: `M60 ${y + 50} H240 V${y + 28}`, fill: "none", stroke: pcOn ? "var(--accent)" : "var(--line)", "stroke-width": pcOn ? 2 : 1.2}));
+      for (let k = 0; k < 8; k++) {
+        const h = hot(i, k), j = job(i, k);
+        svg.appendChild(el("rect", {x: gx(k), y: y + 8, width: GW, height: GW, rx: 3, class: h ? "hot" : j ? "boxA" : "box"}));
+        T(gx(k) + GW / 2, y + 20, String(k), h ? "hotT" : j ? "a" : "m", 9, "middle");
+      }
+      const nicOn = net && usedN.includes(i);
+      svg.appendChild(el("rect", {x: 224, y: y + 8, width: 32, height: 20, rx: 4, class: nicOn ? "boxA" : "box"}));
+      T(240, y + 22, "NIC", nicOn ? "a b" : "m", 9.5, "middle");
+      svg.appendChild(el("path", {d: `M256 ${y + 18} H284`, stroke: nicOn ? "var(--accent)" : "var(--muted)", "stroke-width": nicOn ? 2.5 : 1.5, fill: "none"}));
+    });
+    if (!reduce) {
+      if (mode === "same") dot(`M${gx(0) + 8.5} ${Y[0] + 17} V${Y[0] + 34} H${gx(1) + 8.5} V${Y[0] + 17}`, NC[0], 0, 1.4);
+      else if (mode === "cross") { const a = Y[0], b = Y[1]; dot(`M${gx(0) + 8.5} ${a + 17} V${a + 50} H240 V${a + 28} L256 ${a + 18} H300 V${b + 18} H256 L240 ${b + 28} V${b + 50} H${gx(0) + 8.5} V${b + 17}`, NC[0], 0, 3.2); }
+      else usedN.forEach((i, n) => {
+        const y = Y[i], last = mode === "j2" ? 7 : 3, nxt = Y[usedN[(n + 1) % usedN.length]];
+        dot(`M${gx(0) + 8.5} ${y + 34} H${gx(last) + 8.5} H${gx(0) + 8.5}`, NC[n], 0, 2.4);
+        dot(`M240 ${y + 18} H300 V${nxt + 18} H240`, NC[n], 0.6, 2.4);
+      });
+    }
+    rf.innerHTML = D[mode].rf.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+    say.innerHTML = D[mode].say;
+  }
+  document.querySelectorAll("#l0btns [data-m]").forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#l0btns [data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); });
+  draw();
+})();
+
+/* ===================== LAB 17 (Kubernetes 3: spreading vs bin packing) ===================== */
+(() => {
+  const svg = document.getElementById("l17"), say = document.getElementById("l17say"), now = document.getElementById("l17now");
+  let pol = "spread", shape = 2, s = 0, timer = null;
+  const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
+  const pick = (used, need, p) => { let best = -1; for (let i = 0; i < 4; i++) { if (8 - used[i] < need) continue; if (best < 0 || (p === "spread" ? used[i] < used[best] : used[i] > used[best])) best = i; } return best; };
+  function sim() {
+    const used = [0, 0, 0, 0], small = [];
+    for (let k = 0; k < 12; k++) { const n = pick(used, 1, pol); small.push({n, slot: used[n]}); used[n]++; }
+    const after = used.slice(), P = 16 / shape === 8 ? 8 : 4, need = 16 / (16 / shape === 8 ? 8 : 4);
+    const size = shape === 2 ? 8 : 4, count = shape;
+    const pass = [0, 1, 2, 3].filter(i => 8 - after[i] >= size);
+    const u2 = after.slice(), job = []; let ok = true;
+    for (let k = 0; k < count; k++) { const n = pick(u2, size, pol); if (n < 0) { ok = false; break; } job.push({n, slot: u2[n], size}); u2[n] += size; }
+    return {small, after, pass, job: ok ? job : [], ok, size, count, final: ok ? u2 : after};
+  }
+  function draw() {
+    svg.innerHTML = "";
+    const R = sim(), shown = Math.min(s, 12), used = [0, 0, 0, 0];
+    for (let k = 0; k < shown; k++) used[R.small[k].n]++;
+    const filt = s === 13, done = s >= 14;
+    T(4, 13, done ? (R.ok ? "16-GPU job placed" : "16-GPU job: Pending") : filt ? `filter: which nodes have ≥ ${R.size} free GPUs?` : `small 1-GPU Pods placed: ${shown}/12`, filt || done ? "b" : "m", 10.5);
+    for (let i = 0; i < 4; i++) {
+      const y = 24 + i * 44, free = 8 - (done ? R.final[i] : used[i]);
+      const passes = R.pass.includes(i);
+      svg.appendChild(el("rect", {x: 2, y: y - 4, width: 336, height: 34, rx: 7, fill: "none", stroke: filt ? (passes ? "var(--good)" : "var(--bad)") : "var(--line)", "stroke-width": filt ? 2 : 1}));
+      T(8, y + 17, `node ${i + 1}`, "b", 11);
+      for (let k = 0; k < 8; k++) svg.appendChild(el("rect", {x: 58 + k * 26, y, width: 22, height: 22, rx: 4, class: "box"}));
+      for (let k = 0; k < shown; k++) { const p = R.small[k]; if (p.n !== i) continue; const cur = k === shown - 1 && s <= 12;
+        svg.appendChild(el("rect", {x: 58 + p.slot * 26, y, width: 22, height: 22, rx: 4, fill: cur ? "var(--accent)" : "var(--muted)", opacity: cur ? 1 : .55}));
+        T(69 + p.slot * 26, y + 15, String(k + 1), "hotT", 9, "middle"); }
+      if (done) R.job.filter(j => j.n === i).forEach((j, q) => {
+        svg.appendChild(el("rect", {x: 58 + j.slot * 26, y, width: j.size * 26 - 4, height: 22, rx: 4, fill: "var(--warn)"}));
+        T(58 + j.slot * 26 + (j.size * 26 - 4) / 2, y + 15, `job Pod (${j.size} GPUs)`, "hotT", 9.5, "middle"); });
+      T(334, y + 16, filt ? `${8 - used[i]} free ${passes ? "✓" : "✗"}` : `${free} free`, filt ? (passes ? "g b" : "r b") : "m", 10, "end");
+    }
+    T(4, 204, "■ small 1-GPU Pod (newest in blue)", "m", 9.5);
+    svg.appendChild(el("rect", {x: 190, y: 196, width: 10, height: 10, rx: 2, fill: "var(--warn)"})); T(204, 204, "16-GPU job Pod", "m", 9.5);
+    T(4, 224, `policy: ${pol === "spread" ? "spreading → emptiest node" : "bin packing → fullest node that fits"} · job: ${R.count} Pods × ${R.size} GPUs`, "m", 9.5);
+    // texts
+    const totalFree = 32 - (done ? R.final.reduce((a, b) => a + b, 0) : used.reduce((a, b) => a + b, 0));
+    document.getElementById("l17free").textContent = String(totalFree);
+    document.getElementById("l17job").textContent = s < 13 ? "–" : filt ? "filtering…" : R.ok ? "Running ✓" : "Pending ✗";
+    if (s === 0) { now.textContent = ""; say.innerHTML = "Press <b>Next</b>: each press = one 1-GPU Pod arrives and the scheduler picks a node."; return; }
+    if (s <= 12) { const p = R.small[s - 1];
+      now.textContent = `Pod ${s} → filter: every node has ≥ 1 free → score: node ${p.n + 1} is the ${pol === "spread" ? "emptiest" : "fullest that still fits"} → bind to node ${p.n + 1}`;
+      say.innerHTML = s < 12 ? (pol === "spread" ? "Spreading takes turns: each new Pod goes to the node with the <b>most</b> free GPUs." : "Bin packing fills one node before touching the next: each new Pod goes to the node with the <b>fewest</b> free GPUs that still fits.")
+        : `All 12 placed. Free GPUs: ${R.after.map(u => 8 - u).join(" / ")} → total 20. ${pol === "spread" ? "Every node has a <b>little</b> free space." : "Two nodes are <b>completely</b> free."}`; return; }
+    if (filt) { now.textContent = `16-GPU job = ${R.count} Pods × ${R.size} → filter: nodes with ≥ ${R.size} free: ${R.pass.length ? R.pass.map(i => "node " + (i + 1)).join(", ") : "none"}`;
+      say.innerHTML = `Each job Pod needs <b>${R.size} GPUs on one node</b> (a Pod can't be split across nodes). ${R.pass.length ? "Some nodes pass the filter." : "<b>No node passes</b>, even though 20 GPUs are free in total."}`; return; }
+    now.textContent = R.ok ? `bound: ${R.job.map(j => "node " + (j.n + 1)).join(", ")}` : "FailedScheduling: 0/4 nodes have enough nvidia.com/gpu → Pod stays Pending";
+    say.innerHTML = R.ok ? (R.size === 8 ? "<b>Runs</b> on 2 whole nodes: the fast NVLink case (Training 1)." : `<b>Runs</b>, spread over ${new Set(R.job.map(j => j.n)).size} nodes. It fits the scattered space, but more all-reduce traffic crosses the network (Training 1): starts now, runs slower.`)
+      : "<b>Pending</b>: 20 free GPUs, but no node has 8 free → <b>fragmentation</b>. Fix: bin packing (keep whole nodes empty), or a job shape that fits (4 × 4), or move small Pods.";
+  }
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+  const reset = () => { stop(); s = 0; draw(); };
+  document.querySelectorAll("#l17pol [data-p]").forEach(b => b.onclick = () => { pol = b.dataset.p; document.querySelectorAll("#l17pol [data-p]").forEach(x => x.setAttribute("aria-pressed", x === b)); reset(); });
+  document.querySelectorAll("#l17shape [data-s]").forEach(b => b.onclick = () => { shape = +b.dataset.s; document.querySelectorAll("#l17shape [data-s]").forEach(x => x.setAttribute("aria-pressed", x === b)); if (s > 12) { draw(); } else draw(); });
+  document.getElementById("l17next").onclick = () => { stop(); if (s < 14) { s++; draw(); } };
+  document.getElementById("l17play").onclick = () => { stop(); if (s >= 14) s = 0; timer = setInterval(() => { if (s >= 14) return stop(); s++; draw(); }, 550); };
+  document.getElementById("l17reset").onclick = reset;
+  draw();
+})();
+
+/* ===================== LAB 18 (Kubernetes 4: gang scheduling) ===================== */
+(() => {
+  const svg = document.getElementById("l18"), say = document.getElementById("l18say"), now = document.getElementById("l18now");
+  let mode = "one", s = 0;
+  const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
+  const COL = {A: "var(--accent)", B: "var(--warn)"};
+  // states: placed pods [{job, idx, node}], pending list, training jobs, finished
+  const ONE = [
+    {placed: [], pend: ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"], now: "", say: "A and B each submit 4 Pods. The default scheduler takes them <b>one Pod at a time</b>, in arrival order: A1, B1, A2, B2, …"},
+    {placed: [["A1", 0]], now: "A1 → node 1 has 5 free ≥ 4 → bind", say: "A1 is placed and starts, but DDP can't train with 1 of 4 ranks: it <b>waits</b> for the others, holding 4 GPUs."},
+    {placed: [["A1", 0], ["B1", 1]], now: "B1 → node 2 → bind", say: "B1 lands on node 2 and waits the same way."},
+    {placed: [["A1", 0], ["B1", 1], ["A2", 2]], now: "A2 → node 3 → bind", say: "A2 placed. A now has 2 of 4 Pods."},
+    {placed: [["A1", 0], ["B1", 1], ["A2", 2], ["B2", 3]], now: "B2 → node 4 → bind", say: "B2 placed. Every node now has only <b>1</b> free GPU."},
+    {placed: [["A1", 0], ["B1", 1], ["A2", 2], ["B2", 3]], pend: ["A3", "B3", "A4", "B4"], now: "A3, B3, A4, B4 → filter: no node has ≥ 4 free → Pending", say: "<b>Deadlock.</b> A holds 8 GPUs and waits for 8 more; B holds 8 and waits for 8 more. The only GPUs that could free up are the ones <b>the other job</b> is holding. 16 GPUs sit idle, nobody trains."},
+  ];
+  const GANG = [
+    {placed: [], pend: ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"], now: "", say: "Same jobs, but the scheduler treats each job as a <b>group</b> (PodGroup): all of its Pods or none."},
+    {placed: [["A1", 0], ["A2", 1], ["A3", 2], ["A4", 3]], pend: ["B1", "B2", "B3", "B4"], train: ["A"], now: "job A: do all 4 Pods fit right now? nodes with ≥ 4 free: 1, 2, 3, 4 → yes → bind all 4 at once", say: "A gets all 4 Pods together and <b>starts training immediately</b>. No GPU waits for a missing rank."},
+    {placed: [["A1", 0], ["A2", 1], ["A3", 2], ["A4", 3]], pend: ["B1", "B2", "B3", "B4"], train: ["A"], now: "job B: do all 4 Pods fit? each node has 1 free → no → wait, bind nothing", say: "B doesn't fit as a whole, so it gets <b>nothing</b>: it holds no GPUs while it waits. The 4 single free GPUs stay usable by small 1-GPU jobs."},
+    {placed: [], pend: ["B1", "B2", "B3", "B4"], now: "job A finishes → its 16 GPUs are free", say: "A completes. Now 20 GPUs are free again (5 per node)."},
+    {placed: [["B1", 0], ["B2", 1], ["B3", 2], ["B4", 3]], train: ["B"], doneJ: ["A"], now: "job B: do all 4 Pods fit? yes → bind all 4", say: "B starts whole. Both jobs ran, nothing deadlocked, no GPU was held idle. To make sure a big job isn't skipped forever when small jobs keep arriving, add <b>reservation</b> or a higher <b>PriorityClass</b> (preemption)."},
+  ];
+  function draw() {
+    svg.innerHTML = "";
+    const S = mode === "one" ? ONE : GANG, st = S[s], placed = st.placed || [], train = st.train || [];
+    let pend = st.pend; if (!pend) { const pl = new Set(placed.map(p => p[0])); pend = []; }
+    T(4, 13, mode === "one" ? "default scheduler: one Pod at a time" : "gang scheduling: whole job or nothing", "b", 10.5);
+    for (let i = 0; i < 4; i++) {
+      const y = 24 + i * 40;
+      T(8, y + 16, `node ${i + 1}`, "b", 11);
+      for (let k = 0; k < 8; k++) svg.appendChild(el("rect", {x: 58 + k * 26, y, width: 22, height: 22, rx: 4, class: "box"}));
+      for (let k = 0; k < 3; k++) { svg.appendChild(el("rect", {x: 58 + k * 26, y, width: 22, height: 22, rx: 4, fill: "var(--muted)", opacity: .45})); T(69 + k * 26, y + 15, "s", "hotT", 9, "middle"); }
+      const here = placed.filter(p => p[1] === i);
+      here.forEach(([name]) => { const j = name[0], tr = train.includes(j);
+        svg.appendChild(el("rect", {x: 136, y, width: 100, height: 22, rx: 4, fill: COL[j], opacity: tr ? 1 : .4, "stroke-dasharray": tr ? "" : "4 3", stroke: COL[j], "stroke-width": 1.5}));
+        T(186, y + 15, `${name} ${tr ? "training" : "idle, waiting"}`, tr ? "hotT b" : "b", 9.5, "middle"); });
+      const free = 5 - here.length * 4;
+      T(334, y + 16, `${free} free`, "m", 10, "end");
+    }
+    T(4, 190, "Pending:", "b", 10.5);
+    pend.forEach((p, k) => { svg.appendChild(el("rect", {x: 60 + k * 34, y: 179, width: 30, height: 16, rx: 4, fill: "none", stroke: COL[p[0]], "stroke-dasharray": "3 2"})); T(75 + k * 34, 191, p, "", 9.5, "middle"); });
+    if (!pend.length) T(60, 190, "none", "m", 10);
+    T(4, 214, "■ s = small 1-GPU jobs (long-running)", "m", 9.5);
+    T(4, 232, "A, B = 4-GPU Pods of two 16-GPU DDP jobs", "m", 9.5);
+    if (st.doneJ) T(334, 214, "job A finished ✓", "g b", 10, "end");
+    const idle = placed.filter(p => !train.includes(p[0][0])).length * 4;
+    document.getElementById("l18idle").textContent = String(idle);
+    document.getElementById("l18run").textContent = train.length ? train.join(", ") : "0";
+    now.textContent = st.now; say.innerHTML = st.say;
+  }
+  document.querySelectorAll("#l18m [data-m]").forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#l18m [data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); s = 0; draw(); });
+  document.getElementById("l18next").onclick = () => { const S = mode === "one" ? ONE : GANG; if (s < S.length - 1) { s++; draw(); } };
+  document.getElementById("l18reset").onclick = () => { s = 0; draw(); };
+  draw();
+})();
+
+/* ===================== LAB 16 (Training 11: checkpoint & resume) ===================== */
 (() => {
   const svg = document.getElementById("l16"), say = document.getElementById("l16say"), code = document.getElementById("l16code");
   const RC = ["var(--accent)", "var(--r1)", "var(--r2)", "var(--r3)"];
