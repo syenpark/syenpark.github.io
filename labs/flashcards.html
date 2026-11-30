@@ -388,7 +388,7 @@ const CARDS = [
 { id:"L5", t:"Linux", q:"Network: ss vs sar?",
   what:"<b>NIC</b> = the network card (hardware, on PCIe). <b>Interface</b> = the OS\u2019s name for a port (eth0; lo and docker0 are virtual). <b>sar -n DEV</b> = throughput per interface · <b>ss -ti</b> = per connection (rtt, cwnd, retrans) · <b>sar -n ETCP</b> = TCP retransmits/errors machine-wide.",
   how:"Slow transfer: is the link saturated (sar -n DEV) or are connections stuck / retransmitting (ss, sar -n ETCP)? Link NOT full but slow → <b>loss → TCP shrinks cwnd → less in flight per round trip → speed ≈ cwnd ÷ rtt drops</b>.",
-  so:"Pick the tool by the question: the pipe vs the conversations in it. retrans/s is a count; loss % = retrans/s ÷ segments sent/s (sar -n TCP oseg/s); cwnd is TCP's reaction, not a loss %.",
+  so:"Pick the tool by the question: the pipe vs the conversations in it. retrans/s is a count; loss % = retrans/s ÷ segments sent/s (sar -n TCP oseg/s); cwnd is TCP's reaction, not a loss %. rtt is the path's round-trip time (not caused by loss). Next: find WHERE loss happens — ip -s link / ethtool -S (own NIC drops), then mtr (which hop).",
   en:"sar tells me whether the interface itself is saturated; ss and TCP counters tell me whether individual connections are stuck or retransmitting."},
 
 { id:"L6", t:"Linux", q:"The troubleshooting path from symptom to root cause?",
