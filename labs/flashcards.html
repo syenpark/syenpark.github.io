@@ -258,6 +258,13 @@ const CARDS = [
   en:"Only rank 0 writes the checkpoint — weights, optimizer state, epoch and RNG — then all ranks hit a barrier; on resume every rank loads the same file and continues from the next epoch.",
   trap:"every rank saving to one path (racing writers), or ddp.state_dict() (keys get a 'module.' prefix and won't load into a plain model)"},
 
+{ id:"P1", t:"DDP", q:"torch.profiler: what is a trace, and what did one DDP step on CPU show?",
+  what:"A <b>trace</b> = a timeline of what ran, when, for how long. <code>record_function(\"name\")</code> labels a block; <code>schedule(wait, warmup, active)</code> skips the slow first steps and records only the active ones; export a Chrome trace and open it in Perfetto.",
+  how:"My run (2 ranks, gloo, 8 × Linear 1024): per step forward ≈ 2.8 ms, backward ≈ 19 ms, data ≈ 0.4 ms (just randn). <code>gloo:all_reduce</code> runs on a <b>separate thread</b>, 2 calls per step (2 buckets: 7 layers = 29.4 MB, then 1 layer), and bucket 0 starts <b>before backward ends</b>.",
+  so:"Backward ≈ 7× forward instead of ~2×: the extra is waiting for the all-reduces to finish (backward returns only after every bucket is done), plus gloo sharing the CPU cores. A profiler turns \"it's slow\" into \"where the time goes\".",
+  en:"I profile a few steps with torch.profiler, skip the warm-up steps, and read the trace: which block is widest, and whether communication overlaps backward or sits exposed at the end.",
+  trap:"\"data is always the slowest\" — check the setup: synthetic data costs nothing; the profiler tells you, don't guess"},
+
 /* ---------------- K8s ---------------- */
 
 { id:"K-a", t:"K8s", q:"What is an object? What is a namespace?",
