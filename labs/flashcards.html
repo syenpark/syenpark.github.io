@@ -247,7 +247,7 @@ const CARDS = [
 { id:"R1", t:"DDP", q:"Reducer vs all_reduce vs NCCL?",
   what:"<b>Reducer</b> = DDP's manager (C++, one per rank). <b>all_reduce</b> = the operation: sum/average across ranks. <b>NCCL</b> = the library that actually does it on the GPUs.",
   how:"Reducer owns the buckets and hooks, decides WHEN and WHAT to send, and writes the result into .grad. all_reduce is torch.distributed's thin wrapper; it knows nothing about models or buckets. NCCL (ncclAllReduce) runs GPU kernels that move the data over NVLink / the network.",
-  so:"Packing analogy: Reducer = the packer who ships a full box; all_reduce = the delivery service type; NCCL = the courier.",
+  so:"Packing analogy: Reducer = the packer who ships a full box; all_reduce = the delivery service type; NCCL = the courier; NVLink / NIC = the roads. A <b>stream</b> = an in-order queue of GPU work; NCCL uses its own <b>comm stream</b>, so it runs at the same time as backward on the compute stream. On CPU, gloo replaces NCCL (threads instead of streams).",
   en:"The Reducer decides when a bucket is ready and calls all_reduce; all_reduce is just the collective operation, and NCCL is the library that executes it on the GPUs.",
   trap:"\"the Reducer does the all-reduce\" — it only launches it"},
 
