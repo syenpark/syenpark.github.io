@@ -130,14 +130,14 @@
   <h1>ML Platform Interactive Labs</h1>
   <p class="sub">Press the buttons and watch what each component does. <a href="flashcards.html">← Flashcards</a></p>
   <nav class="toc2">
-    <div class="tocrow"><span class="toclbl">Training (DDP)</span><a href="#lab0">1 · cluster: NVLink vs network</a><a href="#lab11a">2 · One DDP step (map)</a><a href="#lab1">3 · DataLoader loop</a><a href="#lab2">4 · Sampler on/off</a><a href="#lab6">5 · set_epoch</a><a href="#lab7">6 · workers</a><a href="#lab3">7 · persistent_workers</a><a href="#lab5">8 · zero_grad</a><a href="#lab11">9 · buckets &amp; hooks</a><a href="#lab10">10 · no_sync</a><a href="#lab16">11 · checkpoint</a></div>
+    <div class="tocrow"><span class="toclbl">Training (DDP)</span><a href="#lab0">1 · cluster: NVLink vs network</a><a href="#lab11a">2 · One DDP step (map)</a><a href="#lab1">3 · DataLoader loop</a><a href="#lab2">4 · Sampler on/off</a><a href="#lab6">5 · set_epoch</a><a href="#lab7">6 · workers</a><a href="#lab3">7 · persistent_workers</a><a href="#lab5">8 · zero_grad</a><a href="#lab11">9 · buckets &amp; hooks</a><a href="#lab10">10 · no_sync</a><a href="#lab16">11 · checkpoint</a><a href="#lab19">12 · read a trace</a></div>
     <div class="tocrow"><span class="toclbl">Kubernetes</span><a href="#lab13">1 · who reads which field</a><a href="#lab8">2 · who said no?</a><a href="#lab17">3 · spreading vs bin packing</a><a href="#lab18">4 · gang scheduling</a><a href="#lab4">5 · Deployment + Service</a></div>
     <div class="tocrow"><span class="toclbl">Linux</span><a href="#lab14">1 · vmstat in hardware</a><a href="#lab15">2 · network layers</a><a href="#lab9">3 · diagnose with vmstat</a></div>
   </nav>
 </header>
 <main>
 <details class="area" id="area-training" open>
-<summary>Training (DDP) <span class="cnt">11 labs</span></summary>
+<summary>Training (DDP) <span class="cnt">12 labs</span></summary>
 <section id="lab0">
   <span class="tag">DDP · N1</span>
   <h2>Training 1 · The cluster: GPUs inside a node vs across nodes</h2>
@@ -373,6 +373,26 @@
   <div class="say" id="l16say"></div>
   <div class="so"><b>So what:</b> save <b>4 things</b> (weights from <code>ddp.module</code>, optimizer state, epoch, RNG state); <b>rank 0 writes</b>, then a <b>barrier</b>; on resume <b>every rank reads</b> the same file and continues at saved epoch + 1. <details class="more"><summary>more</summary>You lose only the work since the last save.</details></div>
 </section>
+
+<section id="lab19">
+  <span class="tag">DDP · P1</span>
+  <h2>Training 12 · Read a profiler trace: where does the step time go?</h2>
+  <p class="why">A trace like Perfetto shows it: 3 steps, main thread + comm thread. Pick a run, then press ▶ Play.</p>
+  <div class="controls" id="l19m">
+    <button data-m="w0" aria-pressed="true">slow data, workers 0</button>
+    <button data-m="w2" aria-pressed="false">slow data, workers 2</button>
+    <button data-m="big" aria-pressed="false">1 big bucket</button>
+    <button data-m="b3" aria-pressed="false">3 buckets</button>
+  </div>
+  <div class="controls"><button class="primary" id="l19next">Next ▶</button><button id="l19reset">Reset</button></div>
+  <svg id="l19" viewBox="0 0 340 210" aria-label="profiler trace"></svg>
+  <div class="meter">
+    <div>one step<strong id="l19step">–</strong></div>
+    <div>biggest problem<strong id="l19big">–</strong></div>
+  </div>
+  <div class="say" id="l19say"></div>
+</section>
+
 
 
 
@@ -2115,6 +2135,63 @@ const hwMap = (id, on = {}) => {
   document.querySelectorAll(".say").forEach(el => { fold(el); new MutationObserver(() => fold(el)).observe(el, {childList: true, characterData: true, subtree: true}); });
 })();
 
+
+/* ===================== LAB 19 (Training 12: read a profiler trace) ===================== */
+(() => {
+  const svg = document.getElementById("l19"), say = document.getElementById("l19say");
+  const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
+  // ms per step: data, forward, backward compute, exposed tail, optimizer; comm blocks as [start, end] inside the step (relative to backward start)
+  const R = {
+    w0: {d: 39.3, f: 3.3, b: 25.2, e: 0, o: 1.8, comm: [[12, 20], [21, 25]], real: true, prob: "data wait", fix: "more DataLoader workers (prefetch ahead)"},
+    w2: {d: 0.3, f: 3.1, b: 20.7, e: 0, o: 1.7, comm: [[10, 17], [18, 20.5]], real: true, prob: "none: data hidden", fix: "already fixed: workers prepare batches ahead"},
+    big: {d: 0.3, f: 3.1, b: 14, e: 8, o: 1.7, comm: [[14, 22]], real: false, prob: "exposed comm", fix: "smaller buckets so sends start during backward"},
+    b3: {d: 0.3, f: 3.1, b: 14, e: 2, o: 1.7, comm: [[5, 9], [9.5, 13.5], [14, 16]], real: false, prob: "small exposed tail", fix: "balanced: most comm hidden"},
+  };
+  let m = "w0", s = 0;
+  function draw() {
+    svg.innerHTML = "";
+    const r = R[m], step = r.d + r.f + r.b + r.e + r.o, X0 = 58, W = 276, total = Math.max(...Object.values(R).map(q => q.d + q.f + q.b + q.e + q.o)) * 3, px = t => X0 + t / total * W;
+    T(4, 13, r.real ? "your run (CPU, 2 ranks)" : "illustrative", "m", 10);
+    T(4, 42, "main", "b", 10.5); T(4, 74, "comm", "b", 10.5);
+    const colors = s >= 1 ? {d: "var(--warn)", f: "var(--accent)", b: "var(--good)", e: "var(--bad)", o: "var(--muted)"} : {d: "var(--muted)", f: "var(--muted)", b: "var(--muted)", e: "var(--muted)", o: "var(--muted)"};
+    for (let k = 0; k < 3; k++) {
+      let t = k * step;
+      [["d", "data"], ["f", "fwd"], ["b", "backward"], ["e", "wait"], ["o", "opt"]].forEach(([key, lbl]) => {
+        const w = r[key]; if (!w) return;
+        svg.appendChild(el("rect", {x: px(t) + .5, y: 28, width: Math.max(1.5, px(t + w) - px(t) - 1), height: 20, rx: 3, fill: colors[key], opacity: s >= 1 ? .9 : .5}));
+        if (px(t + w) - px(t) > lbl.length * 5.5 + 6 && k === 0) T((px(t) + px(t + w)) / 2, 42, lbl, "hotT", 9, "middle");
+        t += w;
+      });
+      const b0 = k * step + r.d + r.f;
+      r.comm.forEach(([a, z]) => svg.appendChild(el("rect", {x: px(b0 + a) + .5, y: 60, width: px(b0 + z) - px(b0 + a) - 1, height: 20, rx: 3, fill: s >= 1 ? "var(--accent)" : "var(--muted)", opacity: s >= 1 ? .55 : .35})));
+    }
+    // ruler
+    svg.appendChild(el("line", {x1: px(0), x2: px(step), y1: 92, y2: 92, stroke: "var(--fg)", "stroke-width": 1.2}));
+    T(px(step / 2), 106, `one step ≈ ${step.toFixed(1)} ms`, "b", 10, "middle");
+    if (s >= 1) {
+      const L = [["var(--warn)", "data"], ["var(--accent)", "forward"], ["var(--good)", "backward"], ["var(--bad)", "exposed"], ["var(--muted)", "optimizer"]];
+      L.forEach(([c, t], i) => { svg.appendChild(el("rect", {x: 4 + i * 66, y: 118, width: 10, height: 10, rx: 2, fill: c})); T(18 + i * 66, 127, t, "m", 9.5); });
+    }
+    if (s >= 2) {
+      const big = r.d / step > .3 ? ["d", r.d] : r.e ? ["e", r.e] : null;
+      if (big) {
+        const x0 = big[0] === "d" ? px(0) : px(r.d + r.f + r.b), x1 = big[0] === "d" ? px(r.d) : px(r.d + r.f + r.b + r.e);
+        svg.appendChild(el("rect", {x: x0 - 2, y: 24, width: x1 - x0 + 4, height: 28, rx: 5, fill: "none", stroke: "var(--bad)", "stroke-width": 2.5}));
+        T(4, 152, `① ${r.prob}: ${(big[1] / step * 100).toFixed(0)}% of every step`, "r b", 12);
+      } else T(4, 152, "① no big gap: blocks run back to back", "g b", 12);
+    }
+    if (s >= 3) T(4, 176, `② fix: ${r.fix}`, "a b", 11.5);
+    if (s >= 3) T(4, 198, "rule: find the widest block → fix that first", "m", 10.5);
+    document.getElementById("l19step").textContent = s >= 1 ? `${step.toFixed(1)} ms` : "–";
+    document.getElementById("l19big").textContent = s >= 2 ? r.prob : "–";
+    say.innerHTML = ["Press <b>▶ Play</b>.", "Colour = what each block is.", "The widest block (or gap) is where time goes.", "One fix per problem. Re-profile after the fix."][s];
+  }
+  document.querySelectorAll("#l19m [data-m]").forEach(b => b.onclick = () => { m = b.dataset.m; document.querySelectorAll("#l19m [data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); s = 0; draw(); });
+  document.getElementById("l19next").onclick = () => { if (s < 3) { s++; draw(); } };
+  document.getElementById("l19reset").onclick = () => { s = 0; draw(); };
+  draw();
+})();
+
 /* ===================== players: nothing moves until you press ▶ Play; ⏸ Pause and ↺ Reset everywhere ===================== */
 (() => {
   const PLAY_MS = 3200; // one step every 3.2 s (slow on purpose)
@@ -2122,7 +2199,7 @@ const hwMap = (id, on = {}) => {
   // step-through labs: Play = press "Next" for you, slowly
   [["lab11a", "l11anext", "l11areset"], ["lab1", "l1next", "l1reset"], ["lab6", "l6next", "l6reset"], ["lab5", "l5next", "l5reset"],
    ["lab11", "l11next", "l11reset"], ["lab10", "l10next", "l10reset"], ["lab16", "l16next", "l16reset"], ["lab13", "l13next", "l13reset"],
-   ["lab17", "l17next", "l17reset"], ["lab18", "l18next", "l18reset"]].forEach(([sid, nid, rid]) => {
+   ["lab17", "l17next", "l17reset"], ["lab18", "l18next", "l18reset"], ["lab19", "l19next", "l19reset"]].forEach(([sid, nid, rid]) => {
     const sec = document.getElementById(sid), nb = document.getElementById(nid), rb = document.getElementById(rid);
     if (!sec || !nb || !rb) return;
     let timer = null;

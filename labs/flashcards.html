@@ -263,7 +263,7 @@ const CARDS = [
   how:"My run (2 ranks, gloo, 8 × Linear 1024): per step forward ≈ 2.8 ms, backward ≈ 19 ms, data ≈ 0.4 ms (just randn). <code>gloo:all_reduce</code> runs on a <b>separate thread</b>, 2 calls per step (2 buckets: 7 layers = 29.4 MB, then 1 layer), and bucket 0 starts <b>before backward ends</b>.",
   so:"Backward ≈ 7× forward instead of ~2×: the extra is waiting for the all-reduces to finish (backward returns only after every bucket is done), plus gloo sharing the CPU cores. A profiler turns \"it's slow\" into \"where the time goes\".",
   en:"I profile a few steps with torch.profiler, skip the warm-up steps, and read the trace: which block is widest, and whether communication overlaps backward or sits exposed at the end.",
-  trap:"\"data is always the slowest\" — check the setup: synthetic data costs nothing; the profiler tells you, don't guess"},
+  trap:"\"data is always the slowest\" — check the setup: synthetic data costs nothing; the profiler tells you, don't guess. Reading a trace: long data block = data wait (my run: 30 ms batches, workers 0 → data 39 ms = 56% of the step; workers 2 → 0.3 ms, step 2.7× faster) · long backward tail = exposed comm · comm overlapping backward = hidden. Workers needed ≥ batch prep time ÷ step time (120 / 25 → 5); limit = CPU cores and RAM per worker."},
 
 /* ---------------- K8s ---------------- */
 
