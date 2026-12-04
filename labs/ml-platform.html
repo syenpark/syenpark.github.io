@@ -80,7 +80,7 @@
   svg{width:100%;height:auto;display:block;margin:6px 0}
   .rk{border:1px dashed var(--line);border-radius:12px;padding:4px 12px 10px;margin:10px 0}
   .rk svg{max-width:560px;margin:6px auto}
-  #l11r{aspect-ratio:340/128} #l11he{aspect-ratio:340/150} #l0layers{aspect-ratio:340/330}
+  #l11r{aspect-ratio:340/128} #l11w{aspect-ratio:340/170} #l19s{aspect-ratio:340/92} #l11he{aspect-ratio:340/150} #l0layers{aspect-ratio:340/330}
   svg text{fill:var(--fg);font:12px -apple-system,"Segoe UI",sans-serif}
   svg .m{fill:var(--muted)} svg .a{fill:var(--accent)} svg .g{fill:var(--good)} svg .r{fill:var(--bad)} svg .b{font-weight:700}
   .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
@@ -123,6 +123,15 @@
   .calls .lbl{background:none;color:var(--muted);padding:0 4px 0 0}
   .dot{transition:transform .6s ease}
   @media (prefers-reduced-motion: reduce){.dot{transition:none}}
+  .weakline{grid-column:1 / -1;border-left:4px solid var(--bad);background:var(--bad-soft);padding:6px 10px;border-radius:6px;font-size:13.5px;font-weight:600;margin:4px 0 8px;color:var(--fg)}
+  .weakline b{color:var(--bad)}
+  details.weakbox{margin:10px 0 0;border:1.5px solid var(--bad);border-radius:12px;padding:6px 10px;background:var(--card)}
+  details.weakbox>summary{cursor:pointer;font-weight:700;color:var(--bad)}
+  table.weak{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+  table.weak th{text-align:left;color:var(--muted);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--line)}
+  table.weak td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.weak td.wr{color:var(--bad);text-decoration:line-through;width:34%}
+  table.weak td.rt b{color:var(--good)} table.weak td.rt a{font-size:11.5px;color:var(--accent);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -132,8 +141,10 @@
   <nav class="toc2">
     <div class="tocrow"><span class="toclbl">Training (DDP)</span><a href="#lab0">1 · cluster: NVLink vs network</a><a href="#lab11a">2 · One DDP step (map)</a><a href="#lab1">3 · DataLoader loop</a><a href="#lab2">4 · Sampler on/off</a><a href="#lab6">5 · set_epoch</a><a href="#lab7">6 · workers</a><a href="#lab3">7 · persistent_workers</a><a href="#lab5">8 · zero_grad</a><a href="#lab11">9 · buckets &amp; hooks</a><a href="#lab10">10 · no_sync</a><a href="#lab16">11 · checkpoint</a><a href="#lab19">12 · read a trace</a></div>
     <div class="tocrow"><span class="toclbl">Kubernetes</span><a href="#lab13">1 · who reads which field</a><a href="#lab8">2 · who said no?</a><a href="#lab17">3 · spreading vs bin packing</a><a href="#lab18">4 · gang scheduling</a><a href="#lab4">5 · Deployment + Service</a></div>
-    <div class="tocrow"><span class="toclbl">Linux</span><a href="#lab14">1 · vmstat in hardware</a><a href="#lab15">2 · network layers</a><a href="#lab9">3 · diagnose with vmstat</a></div>
+    <div class="tocrow"><span class="toclbl">Linux</span><a href="#lab14">1 · vmstat in hardware</a><a href="#lab15">2 · network layers</a><a href="#lab9">3 · diagnose with vmstat</a><a href="#lab20">4 · narrow it down</a></div>
   </nav>
+  <details class="weakbox" open><summary>⚠ My weak spots (12)</summary>
+  <table class="weak"><thead><tr><th>❌ I tend to say</th><th>✅ Right</th></tr></thead><tbody><tr><td class="wr">Reducer moves the data</td><td class="rt">autograd <b>calls</b> · hook <b>copies</b> · Reducer <b>decides</b> · NCCL <b>moves</b> <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">step = fwd + bwd + all-reduce</td><td class="rt">step = compute + <b>exposed</b> comm (hidden = free) <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">reuse last bucket count</td><td class="rt">add layers until size ≥ cap → count yourself <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">rank = GPU</td><td class="rt">rank = <b>process</b> (CPU ranks too, gloo) <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">no_sync → 0 calls</td><td class="rt">calls = synced backwards × buckets; last one <b>always</b> syncs <a href="#lab10">Training 10</a></td></tr><tr><td class="wr">rtt is caused by loss</td><td class="rt">loss → cwnd ↓ → speed ≈ cwnd ÷ rtt · loss % = retrans ÷ sent <a href="#lab15">Linux 2</a></td></tr><tr><td class="wr">next step: ss -ti again</td><td class="rt">find WHERE: ip -s link / ethtool -S → mtr <a href="#lab15">Linux 2</a></td></tr><tr><td class="wr">scheduler checks ResourceQuota</td><td class="rt"><b>API server</b> → Forbidden · scheduler → Pending <a href="#lab8">Kubernetes 2</a></td></tr><tr><td class="wr">one rank reads + writes ckpt</td><td class="rt">rank 0 <b>writes</b>, <b>all</b> ranks read <a href="#lab16">Training 11</a></td></tr><tr><td class="wr">data loading runs on GPU</td><td class="rt">DataLoader + workers on <b>CPU</b>; batch crosses PCIe <a href="#lab11a">Training 2</a></td></tr><tr><td class="wr">data is always slowest</td><td class="rt">read the setup → profile → widest block first <a href="#lab19">Training 12</a></td></tr><tr><td class="wr">vmstat, then guess</td><td class="rt">system → process → thread → syscall → app <a href="#lab20">Linux 4</a></td></tr></tbody></table></details>
 </header>
 <main>
 <details class="area" id="area-training" open>
@@ -141,6 +152,7 @@
 <section id="lab0">
   <span class="tag">DDP · N1</span>
   <h2>Training 1 · The cluster: GPUs inside a node vs across nodes</h2>
+  <div class="weakline">⚠ NVLink / NIC = road · NCCL = driver · stream = queue</div>
   <div class="why"><b>Big picture first.</b> A <b>cluster</b> = several <b>nodes</b> (servers). <details class="more"><summary>more</summary>Each node here has <b>8 GPUs</b>. Inside a node, GPUs talk over <b>NVLink</b> (a direct GPU-to-GPU cable; an NVSwitch connects all 8). Between nodes, data has to leave the GPU, go over <b>PCIe</b> to the node's <b>network card (NIC)</b>, through a <b>switch</b>, and into the other node the same way. NCCL picks the path for you. Pick a case:</details></div>
   <div class="controls" id="l0btns">
     <button data-m="same" aria-pressed="true">same node: GPU 0 → GPU 1</button>
@@ -165,6 +177,7 @@
 <section id="lab11a">
   <span class="tag">DDP · D10</span>
   <h2>Training 2 · One DDP training step: where does the data go, and who calls whom?</h2>
+  <div class="weakline">⚠ data loading = <b>CPU</b> · only the batch crosses PCIe</div>
   <div class="why">4 ranks (one process + one GPU each, <code>torchrun --nproc_per_node=4</code>), a 6-layer model (L1–L6), 3 gradient buckets. <details class="more"><summary>more</summary>The big map is <b>rank 0</b>: <b>CPU</b> (processes + RAM) on top, <b>GPU</b> (memory + 2 streams) below, joined by <b>PCIe</b>. The cards at the bottom are <b>ranks 1–3</b>, doing the same steps at the same time, so you can see what's <b>different</b> (data, gradients) and what's <b>the same</b> (weights). The <b>comm stream</b> is where <b>NCCL</b>, the GPU-to-GPU communication library, runs all-reduce and broadcast. Each press runs one part of the loop: the <b>●</b> shows data moving, <b>calls</b> shows which functions run, in order, and <b>reads</b> shows which settings they read.</details></div>
   <div class="controls"><button class="primary" id="l11anext">Next ▶</button><button id="l11aback">◀ Back</button><button id="l11areset">Reset</button></div>
   <svg id="l11a" viewBox="0 0 340 502" aria-label="hardware map of one DDP step"></svg>
@@ -250,6 +263,7 @@
 <section id="lab3">
   <span class="tag">DDP · U2 / M1</span>
   <h2>Training 7 · Where did the 24 seconds go?</h2>
+  <div class="weakline">⚠ persistent_workers=True = workers <b>persist</b></div>
   <svg class="hw" id="hw-lab3" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <p class="why">Proportions from my <code>dataloader_benchmark.py</code> run (2 epochs, 2 workers). Toggle the setting and play.</p>
   <div class="controls">
@@ -287,6 +301,7 @@
 <section id="lab11">
   <span class="tag">DDP · D10</span>
   <h2>Training 9 · Buckets &amp; hooks: when does all-reduce start?</h2>
+  <div class="weakline">⚠ autograd <b>calls</b> · hook <b>copies</b> · Reducer <b>decides</b> · NCCL <b>moves</b><br>⚠ step = compute + <b>exposed</b> (hidden is free) · rank = process</div>
   <svg class="hw" id="hw-lab11" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <div class="rk">
     <div class="why"><b>First: who exchanges gradients?</b> A <b>rank</b> = one training <b>process</b>. <details class="more"><summary>more</summary>On GPUs it's one rank per GPU, but a rank can also run on the CPU. Each rank trains on <b>different samples</b>, so each gets a <b>different gradient</b>. All-reduce turns them into the same average. Pick a setup:</details></div>
@@ -318,6 +333,11 @@
   </div>
   <div class="say" id="l11say"></div>
   <div class="rk">
+    <p class="why"><b>Who does what, in order?</b> autograd <b>calls</b> · hook <b>copies</b> · Reducer <b>decides</b> · NCCL <b>moves</b>.</p>
+    <div class="controls"><button class="primary" id="l11wplay">▶ Play</button></div>
+    <svg id="l11w" viewBox="0 0 340 170" aria-label="who does what relay"></svg>
+  </div>
+  <div class="rk">
     <div class="controls" id="l11heb"><span class="toclbl">hidden vs exposed:</span>
       <button data-h="1" aria-pressed="false">1 big</button><button data-h="3" aria-pressed="true">3</button><button data-h="6" aria-pressed="false">6 tiny</button>
     </div>
@@ -330,6 +350,7 @@
 <section id="lab10">
   <span class="tag">DDP · D9</span>
   <h2>Training 10 · Gradient accumulation: all-reduce every micro-batch, or once?</h2>
+  <div class="weakline">⚠ calls = synced backwards × buckets · last one <b>always</b> syncs</div>
   <svg class="hw" id="hw-lab10" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
   <div class="why">Goal: one weight update from <b>128 samples</b> per rank. <details class="more"><summary>more</summary>2 ranks; each backward sends gradients in 2 buckets (buckets: Training 9). Two separate knobs: <b>accumulation</b> (feed 32 at a time, step every 4) cuts <b>memory</b>; <b>no_sync</b> cuts <b>communication</b>.</details></div>
   <details class="termsbox"><summary>terms</summary><dl class="terms">
@@ -361,6 +382,7 @@
 <section id="lab16">
   <span class="tag">DDP · D11</span>
   <h2>Training 11 · Checkpoint &amp; resume: who writes, who reads, what's inside</h2>
+  <div class="weakline">⚠ rank 0 <b>writes</b> · <b>all</b> ranks read</div>
   <div class="why">4 ranks train for 4 epochs; a checkpoint is saved at the end of each epoch. <details class="more"><summary>more</summary>In epoch 2 every rank dies. Press ▶ Play (or Step) to see the save, the barrier, the crash and the resume. The two bug buttons show the classic mistakes.</details></div>
   <div class="controls" id="l16btns">
     <button data-m="ok" aria-pressed="true">correct</button>
@@ -377,6 +399,7 @@
 <section id="lab19">
   <span class="tag">DDP · P1</span>
   <h2>Training 12 · Read a profiler trace: where does the step time go?</h2>
+  <div class="weakline">⚠ don't guess: widest block first</div>
   <p class="why">A trace like Perfetto shows it: 3 steps, main thread + comm thread. Pick a run, then press ▶ Play.</p>
   <div class="controls" id="l19m">
     <button data-m="w0" aria-pressed="true">slow data, workers 0</button>
@@ -391,6 +414,10 @@
     <div>biggest problem<strong id="l19big">–</strong></div>
   </div>
   <div class="say" id="l19say"></div>
+  <div class="rk">
+    <p class="why"><b>How the trace is recorded:</b> <code>schedule(wait=1, warmup=1, active=3)</code></p>
+    <svg id="l19s" viewBox="0 0 340 92" aria-label="profiler schedule"></svg>
+  </div>
 </section>
 
 
@@ -403,6 +430,7 @@
 <section id="lab13">
   <span class="tag">K8s · K1–K4</span>
   <h2>Kubernetes 1 · From <code>kubectl apply</code> to traffic: who reads which field?</h2>
+  <div class="weakline">⚠ ResourceQuota = <b>API server</b> → Forbidden · scheduler → Pending</div>
   <div class="why">Namespace <code>k1-demo</code> already has a ResourceQuota, a LimitRange and a PriorityClass. <details class="more"><summary>more</summary>You apply a Deployment (3 replicas) and a Service. The <b>order list</b> shows which layer acts first for every Pod. Each press = one component doing its job: the map shows <b>who</b>, the YAML below highlights the <b>fields it reads</b>, and the box says <b>what you see if it fails</b>.</details></div>
   <div class="controls"><button class="primary" id="l13next">Next ▶</button><button id="l13back">◀ Back</button><button id="l13reset">Reset</button></div>
   <div class="pipe" id="l13pipe" aria-label="order of checks for each Pod"></div>
@@ -416,6 +444,7 @@
 <section id="lab8">
   <span class="tag">K8s · K3</span>
   <h2>Kubernetes 2 · A Pod isn't running — who said no?</h2>
+  <div class="weakline">⚠ ResourceQuota = <b>API server</b> → Forbidden · scheduler → Pending</div>
   <div class="why">Namespace with a ResourceQuota of 1 CPU (0.6 already used by other Pods). <details class="more"><summary>more</summary>The only node has 8 allocatable CPUs, 5 already requested by other Pods → 3 unrequested. Pick a request and submit.</details></div>
   <div class="controls">
     <button id="l8q" aria-pressed="true">quota: on</button>
@@ -501,7 +530,7 @@
 </details>
 
 <details class="area" id="area-linux" open>
-<summary>Linux <span class="cnt">3 labs</span></summary>
+<summary>Linux <span class="cnt">4 labs</span></summary>
 <section id="lab14">
   <span class="tag">Linux · L1–L4</span>
   <h2>Linux 1 · What each <code>vmstat</code> number is, in the hardware</h2>
@@ -521,6 +550,7 @@
 <section id="lab15">
   <span class="tag">Linux · L5</span>
   <h2>Linux 2 · Where network traffic goes: socket → TCP → interface → NIC</h2>
+  <div class="weakline">⚠ loss → cwnd ↓ → slow · rtt ≠ loss · next: ip -s link → mtr</div>
   <div class="why">A slow download (e.g. <code>docker pull</code>). <details class="more"><summary>more</summary>Data comes from a remote server, through a switch, into your machine's network card, and up through the kernel to the program. Each tool looks at a different layer: pick one.</details></div>
   <div class="controls" id="l15btns">
     <button data-m="hw" aria-pressed="true">hardware</button><button data-m="dev" aria-pressed="false">sar -n DEV</button>
@@ -550,6 +580,22 @@
 </section>
 
 
+
+
+<section id="lab20">
+  <span class="tag">Linux · L6</span>
+  <h2>Linux 4 · Training got 3× slower overnight: narrow it down, big → small</h2>
+  <div class="weakline">⚠ system → process → thread → syscall → app</div>
+  <p class="why">One rung per press: which tool, what it shows, what you conclude.</p>
+  <div class="controls" id="l20m">
+    <button data-m="cpu" aria-pressed="true">case A</button><button data-m="io" aria-pressed="false">case B</button>
+    <button data-m="lock" aria-pressed="false">case C</button><button data-m="net" aria-pressed="false">case D</button>
+  </div>
+  <div class="controls"><button class="primary" id="l20next">Next ▶</button><button id="l20reset">Reset</button></div>
+  <svg id="l20" viewBox="0 0 340 300" aria-label="troubleshooting ladder"></svg>
+  <pre class="code" id="l20out" aria-label="tool output"></pre>
+  <div class="say" id="l20say"></div>
+</section>
 
 </details>
 
@@ -2192,6 +2238,73 @@ const hwMap = (id, on = {}) => {
   draw();
 })();
 
+
+/* ===================== LAB 11 · who-does-what relay ===================== */
+(() => {
+  const svg = document.getElementById("l11w");
+  const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
+  const A = [["autograd", "L5 grad done", "CALLS the hook"], ["hook (DDP)", "copies L5 → A", "COPIES"], ["Reducer", "A 2/2 full?", "DECIDES: send A"], ["NCCL", "comm stream", "MOVES + averages"]];
+  function draw(f) {
+    svg.innerHTML = ""; const st = Math.min(4, Math.floor(f * 5));
+    A.forEach(([n, sub, verb], i) => {
+      const x = 4 + i * 84, on = i < st, cur = i === st - 1;
+      svg.appendChild(el("rect", {x, y: 18, width: 78, height: 50, rx: 8, class: cur ? "hot" : on ? "done" : "box"}));
+      T(x + 39, 38, n, cur ? "hotT b" : "b", 10.5, "middle"); T(x + 39, 55, sub, cur ? "hotT" : "m", 9, "middle");
+      if (on) T(x + 39, 86, verb, cur ? "a b" : "g b", 9.5, "middle");
+      if (i < 3) svg.appendChild(el("path", {d: `M${x + 78} 43 H${x + 84}`, stroke: "var(--muted)", "stroke-width": 2}));
+    });
+    // bucket A and compute stream
+    svg.appendChild(el("rect", {x: 4, y: 104, width: 160, height: 22, rx: 5, class: st >= 2 ? "boxA" : "box"}));
+    T(12, 119, st >= 4 ? "bucket A = average ✓" : st >= 2 ? "bucket A: L6 + L5 (full)" : "bucket A: L6 (1/2)", st >= 2 ? "a b" : "m", 10);
+    T(176, 112, "meanwhile, compute stream:", "m", 9.5);
+    T(176, 126, st >= 3 ? "computing L4, L3 …" : "computing L5", "g b", 10);
+    T(4, 154, st === 0 ? "press ▶ Play" : ["", "autograd finished L5 → calls DDP's hook", "the hook copies L5's grad into bucket A", "Reducer: A is full → all_reduce(A, async)", "NCCL averages A across ranks on the comm stream"][st], "b", 10.5);
+  }
+  const tl = makeTL(9000, draw);
+  const pb = document.getElementById("l11wplay"); pb.onclick = () => tl.play();
+  tlButtons(pb, () => tl.pause(), () => tl.reset());
+  draw(0);
+})();
+
+/* ===================== LAB 19 · profiler schedule strip ===================== */
+(() => {
+  const svg = document.getElementById("l19s");
+  const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
+  const S = [["step 1", "wait", "box", "not recorded"], ["step 2", "warmup", "box", "recording, discarded"], ["step 3", "active", "done", ""], ["step 4", "active", "done", ""], ["step 5", "active", "done", ""]];
+  S.forEach(([a, b, cls], i) => { const x = 4 + i * 62; svg.appendChild(el("rect", {x, y: 8, width: 56, height: 34, rx: 6, class: cls})); T(x + 28, 22, a, "b", 10, "middle"); T(x + 28, 36, b, cls === "done" ? "g b" : "m", 9.5, "middle"); });
+  svg.appendChild(el("path", {d: "M128 50 V58 H314 V50", fill: "none", stroke: "var(--good)", "stroke-width": 1.5}));
+  T(221, 72, "recorded → saved as rank0.json", "g b", 10, "middle");
+  T(4, 72, "first steps are slow", "m", 9.5); T(4, 86, "(startup) → skipped", "m", 9.5);
+})();
+
+/* ===================== LAB 20 (Linux 4: troubleshooting ladder) ===================== */
+(() => {
+  const svg = document.getElementById("l20"), out = document.getElementById("l20out"), say = document.getElementById("l20say");
+  const R = [["system", "vmstat 1 · iostat · sar", "which resource?"], ["process", "top · pidstat", "which process?"], ["thread", "top -H · pidstat -t", "which thread?"], ["syscall", "strace -p · lsof", "waiting on what?"], ["app", "torch.profiler / py-spy", "where in the code?"], ["fix", "change one thing", "re-measure"]];
+  const C = {
+    cpu: [["r  b   us sy id wa\n14 0   92  6  2  0   (8 cores)", "r 14 > 8 cores, id 2 → CPU saturated"], ["PID  %CPU CMD\n4211 610  python train.py\n5120 180  python other_job.py", "a second job landed on the box"], ["train.py threads: 6 busy", "contention, not a code change"], ["(skip: CPU-bound, not waiting)", "no syscall waits"], ["data/forward/backward all slower evenly", "everything slowed = fewer cores"], ["move other_job / pin cores", "step time back to normal → confirm"]],
+    io: [["r  b   us sy id wa\n 1 6   10  4 30 56", "b 6 + wa 56 → waiting on disk"], ["iostat: nvme0 %util 99, await 40 ms", "disk saturated"], ["DataLoader worker threads in D state", "workers stuck reading"], ["strace: read(... ) slow on /data/shards", "reads are slow"], ["trace: 1_data block = 60% of step", "data wait"], ["cache data locally / faster disk", "1_data shrinks → confirm"]],
+    lock: [["r  b   us sy id wa   cs\n 2 0   18  6 76  0   95000", "CPU idle, cs very high"], ["one python at 100% of ONE core", "GIL / lock fingerprint"], ["many threads in S (sleeping)", "waiting for a lock, not CPU"], ["strace: futex(...) everywhere", "lock wait confirmed"], ["py-spy: threads blocked on GIL", "Python threads fighting"], ["processes instead of threads", "cs drops, speed back → confirm"]],
+    net: [["r  b   us sy id wa\n 1 0   15  5 80  0", "machine idle — not CPU/disk"], ["train.py mostly sleeping", "waiting on something outside"], ["NCCL / gloo threads waiting", "communication"], ["ss -ti: retrans high, cwnd small", "packet loss on the path"], ["trace: long backward tail", "exposed comm"], ["ip -s link / mtr → fix link", "tail shrinks → confirm"]],
+  };
+  let m = "cpu", s = 0;
+  function draw() {
+    svg.innerHTML = "";
+    R.forEach(([n, tool, q], i) => {
+      const y = 6 + i * 48, cur = i === s - 1, done = i < s - 1;
+      svg.appendChild(el("rect", {x: 4 + i * 8, y, width: 332 - i * 16, height: 40, rx: 7, class: cur ? "hot" : done ? "done" : "box"}));
+      svg.appendChild(el("text", {x: 14 + i * 8, y: y + 17, class: cur ? "hotT b" : "b", style: "font-size:11px"}, `${i + 1}. ${n}`));
+      svg.appendChild(el("text", {x: 14 + i * 8, y: y + 32, class: cur ? "hotT" : "m", style: "font-size:9.5px"}, `${tool} → ${q}`));
+    });
+    out.textContent = s ? C[m][s - 1][0] : "press ▶ Play";
+    say.innerHTML = s ? `<b>${C[m][s - 1][1]}</b>` : "Big → small: system first, code last.";
+  }
+  document.querySelectorAll("#l20m [data-m]").forEach(b => b.onclick = () => { m = b.dataset.m; document.querySelectorAll("#l20m [data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); s = 0; draw(); });
+  document.getElementById("l20next").onclick = () => { if (s < 6) { s++; draw(); } };
+  document.getElementById("l20reset").onclick = () => { s = 0; draw(); };
+  draw();
+})();
+
 /* ===================== players: nothing moves until you press ▶ Play; ⏸ Pause and ↺ Reset everywhere ===================== */
 (() => {
   const PLAY_MS = 3200; // one step every 3.2 s (slow on purpose)
@@ -2199,7 +2312,7 @@ const hwMap = (id, on = {}) => {
   // step-through labs: Play = press "Next" for you, slowly
   [["lab11a", "l11anext", "l11areset"], ["lab1", "l1next", "l1reset"], ["lab6", "l6next", "l6reset"], ["lab5", "l5next", "l5reset"],
    ["lab11", "l11next", "l11reset"], ["lab10", "l10next", "l10reset"], ["lab16", "l16next", "l16reset"], ["lab13", "l13next", "l13reset"],
-   ["lab17", "l17next", "l17reset"], ["lab18", "l18next", "l18reset"], ["lab19", "l19next", "l19reset"]].forEach(([sid, nid, rid]) => {
+   ["lab17", "l17next", "l17reset"], ["lab18", "l18next", "l18reset"], ["lab19", "l19next", "l19reset"], ["lab20", "l20next", "l20reset"]].forEach(([sid, nid, rid]) => {
     const sec = document.getElementById(sid), nb = document.getElementById(nid), rb = document.getElementById(rid);
     if (!sec || !nb || !rb) return;
     let timer = null;

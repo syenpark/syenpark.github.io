@@ -73,6 +73,11 @@
   .mark{font-size:12px;margin-left:6px}
   .mark.ok{color:var(--good)} .mark.no{color:var(--warn)}
   .empty{color:var(--muted);text-align:center;padding:40px 0}
+  .mark.weak{color:var(--bad,#c2453a);font-weight:700}
+  .weakrule{border-left:4px solid var(--bad,#c2453a);background:color-mix(in srgb, var(--bad) 14%, transparent);padding:8px 10px;border-radius:6px;font-weight:700;margin-bottom:10px}
+  .chip.weakchip{border-color:var(--bad,#c2453a);color:var(--bad,#c2453a)}
+  .chip.weakchip[aria-pressed="true"]{background:var(--bad,#c2453a);color:#fff}
+  details.more summary{cursor:pointer;color:var(--accent);font-size:13px;margin:6px 0}
 </style>
 </head>
 <body>
@@ -81,6 +86,7 @@
   <p class="sub">Tap a card to reveal · swipe to move · What / How / So what · <a href="ml-platform.html" style="color:var(--accent)">Interactive labs →</a></p>
   <div class="chips" role="group" aria-label="filter">
     <button class="chip" data-f="all" aria-pressed="true">All</button>
+    <button class="chip weakchip" data-f="weak">⚠ Weak spots</button>
     <button class="chip" data-f="DDP">DDP</button>
     <button class="chip" data-f="K8s">K8s</button>
     <button class="chip" data-f="Linux">Linux</button>
@@ -235,7 +241,7 @@ const CARDS = [
   how:"autograd finishes L5's grad and calls the hook the Reducer registered on that parameter → the hook copies the grad into bucket A → A is now full, so the Reducer launches an <b>async</b> all_reduce(A) → NCCL exchanges A with every rank on the comm stream and writes the average back into A.",
   so:"Backward keeps computing L4, L3… on the compute stream while NCCL sends A: communication <b>overlaps</b> computation. Too few buckets = no overlap; too many = per-call overhead. \"Full\" = every gradient assigned to the bucket has arrived (layers are assigned up front, never split; the last bucket is sent even if small).",
   en:"When a gradient is ready, autograd fires DDP's hook; once a bucket is full the Reducer launches an async all-reduce that NCCL executes on its own stream, overlapping communication with the rest of backward.",
-  trap:"\"the Reducer fires the hook\" — autograd fires it; and all_reduce isn't in DDP — torch.distributed hands it to NCCL. Also: bucket size does NOT remove all-reduce time — every bucket is still sent; it moves the time from exposed (after backward, GPU waits) to hidden (during backward)."},
+  trap:"Memory hook: autograd CALLS · hook COPIES · Reducer DECIDES · NCCL MOVES. \"the Reducer fires the hook\" — autograd fires it; and all_reduce isn't in DDP — torch.distributed hands it to NCCL. Also: bucket size does NOT remove all-reduce time — every bucket is still sent; it moves the time from exposed (after backward, GPU waits) to hidden (during backward)."},
 
 { id:"RK", t:"DDP", q:"What is a rank, and when is there an all-reduce at all?",
   what:"A <b>rank</b> = one training <b>process</b>. Usually one per GPU, but ranks can run on the CPU too (<code>torchrun --nproc_per_node=2</code> on a laptop = 2 ranks, gloo).",
@@ -426,11 +432,25 @@ let marks = {};
 try { marks = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch(e) { marks = {}; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch(e) {} };
 
+const WEAK = {
+  D10: "autograd CALLS · hook COPIES · Reducer DECIDES · NCCL MOVES",
+  R1: "Reducer decides WHEN · NCCL moves the data (comm stream)",
+  RK: "rank = PROCESS, not GPU",
+  D9: "calls = synced backwards × buckets · last one always syncs",
+  P1: "step = compute + EXPOSED comm · widest block first",
+  L5: "loss → cwnd ↓ → slow · loss % = retrans ÷ sent · next: ip -s link → mtr",
+  L6: "system → process → thread → syscall → app",
+  K3: "ResourceQuota = API server → Forbidden · scheduler → Pending",
+  K4: "LimitRange fills first, then ResourceQuota sums",
+  D11: "rank 0 WRITES · ALL ranks read",
+  C1: "data loading = CPU · only the batch crosses PCIe",
+  U2: "persistent_workers=True = workers PERSIST",
+};
 let filter = "all", list = CARDS.slice(), i = 0;
 const $ = s => document.querySelector(s);
 
 function applyFilter(){
-  list = CARDS.filter(c => filter === "all" ? true : filter === "shaky" ? marks[c.id] === "no" : c.t === filter);
+  list = CARDS.filter(c => filter === "all" ? true : filter === "shaky" ? marks[c.id] === "no" : filter === "weak" ? !!WEAK[c.id] : c.t === filter);
   i = Math.min(i, Math.max(0, list.length - 1));
   render();
 }
@@ -444,16 +464,19 @@ function render(){
   const c = list[i], m = marks[c.id];
   const markTxt = m === "ok" ? '<span class="mark ok">✓ got it</span>' : m === "no" ? '<span class="mark no">● shaky</span>' : "";
   card.innerHTML = `
-    <span class="tag">${c.t} · ${c.id}</span>${markTxt}
+    <span class="tag">${c.t} · ${c.id}</span>${WEAK[c.id] ? '<span class="mark weak">⚠ weak spot</span>' : ""}${markTxt}
     <p class="q">${c.q}</p>
     <p class="hint">Tap to reveal</p>
     <div class="ans">
+      ${WEAK[c.id] ? `<div class="weakrule">⚠ ${WEAK[c.id]}</div>` : ""}
       <div class="row"><span class="k">What</span><span>${c.what}</span></div>
-      <div class="row"><span class="k">How</span><span>${c.how}</span></div>
-      <div class="row"><span class="k">So what</span><span>${c.so}</span></div>
       ${c.svg ? `<figure>${c.svg}</figure>` : ""}
-      ${c.trap ? `<div class="trap">${c.trap}</div>` : ""}
-      <div class="en">${c.en}</div>
+      <div class="row"><span class="k">So what</span><span>${c.so}</span></div>
+      <details class="more" onclick="event.stopPropagation()"><summary>more</summary>
+        <div class="row"><span class="k">How</span><span>${c.how}</span></div>
+        ${c.trap ? `<div class="trap">${c.trap}</div>` : ""}
+        <div class="en">${c.en}</div>
+      </details>
     </div>`;
   $("#pos").textContent = `${i + 1} / ${list.length}`;
   const ok = CARDS.filter(x => marks[x.id] === "ok").length, no = CARDS.filter(x => marks[x.id] === "no").length;
