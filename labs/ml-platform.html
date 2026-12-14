@@ -154,19 +154,14 @@
   <h2>Training 1 · The cluster: GPUs inside a node vs across nodes</h2>
   <div class="weakline">⚠ PCIe = server's main road (RAM↔GPU, GPU↔NIC) · NVLink = GPU↔GPU shortcut · NIC = exit to other servers<br>⚠ NCCL = the driver that moves data (not just an API) · torch.distributed = the API</div>
   <div class="why"><b>Big picture first.</b> A <b>cluster</b> = several <b>nodes</b> (servers). <details class="more"><summary>more</summary>Each node here has <b>8 GPUs</b>. Inside a node, GPUs talk over <b>NVLink</b> (a direct GPU-to-GPU cable; an NVSwitch connects all 8). Between nodes, data has to leave the GPU, go over <b>PCIe</b> to the node's <b>network card (NIC)</b>, through a <b>switch</b>, and into the other node the same way. NCCL picks the path for you. Pick a case:</details></div>
-  <div id="l0btns">
-    <div class="controls"><span class="toclbl">one transfer:</span>
-      <button data-m="ram" aria-pressed="false">RAM → GPU</button>
-      <button data-m="same" aria-pressed="true">GPU → GPU, same node</button>
-      <button data-m="nonv" aria-pressed="false">same node, no NVLink</button>
-      <button data-m="cross" aria-pressed="false">different nodes</button>
-    </div>
-    <div class="controls"><span class="toclbl">a 16-GPU job:</span>
-      <button data-m="j2" aria-pressed="false">2 nodes × 8</button>
-      <button data-m="j4" aria-pressed="false">4 nodes × 4</button>
-    </div>
+  <div class="controls" id="l0btns">
+    <button data-m="same" aria-pressed="true">same node: GPU 0 → GPU 1</button>
+    <button data-m="cross" aria-pressed="false">different nodes</button>
+    <button data-m="j2" aria-pressed="false">16-GPU job as 2 nodes × 8</button>
+    <button data-m="j4" aria-pressed="false">16-GPU job as 4 nodes × 4</button>
   </div>
-  <svg id="l0" viewBox="0 0 340 318" aria-label="cluster of 4 nodes"></svg>
+  <svg id="l0" viewBox="0 0 340 300" aria-label="cluster of 4 nodes"></svg>
+  <dl class="rf" id="l0rf"></dl>
   <div class="say" id="l0say"></div>
   <div class="so"><b>So what:</b> GPUs in the same node share a fast road (NVLink, hundreds of GB/s). <details class="more"><summary>more</summary>GPUs in different nodes use a much slower road (the network: 100–400 Gbit/s per NIC = tens of GB/s, plus more latency). So a multi-GPU job is fastest when it uses <b>as few nodes as possible</b> (2 × 8 rather than 4 × 4). That's why a job may ask for <b>whole nodes</b>, and why the scheduler's placement matters (Kubernetes 3–4).</details></div>
   <div class="rk">
@@ -175,6 +170,12 @@
       <button data-b="nccl" aria-pressed="true">GPU: NCCL</button>
       <button data-b="gloo" aria-pressed="false">CPU: gloo</button>
     </div>
+    <table class="weak"><thead><tr><th>data goes</th><th>road</th></tr></thead><tbody>
+    <tr><td>RAM → GPU (the batch, <code>.cuda()</code>)</td><td><b>PCIe</b></td></tr>
+    <tr><td>GPU ↔ GPU, same server, with NVLink</td><td><b>NVLink</b> (no CPU, no PCIe)</td></tr>
+    <tr><td>GPU ↔ GPU, same server, no NVLink</td><td><b>PCIe</b> (slower)</td></tr>
+    <tr><td>GPU ↔ GPU, other server</td><td>GPU → <b>PCIe</b> → <b>NIC</b> → network → NIC → PCIe → GPU</td></tr>
+    </tbody></table>
     <svg id="l0layers" viewBox="0 0 340 330" aria-label="software layers and streams"></svg>
   </div>
 </section>
@@ -866,12 +867,12 @@ const hwMap = (id, on = {}) => {
     for (let k = 0; k < 3; k++) {
       const y = 28 + k * 54, active = k < s;
       svg.appendChild(el("text", {x: 6, y: y + 16, class: active ? "b" : "m"}, `step ${k + 1}`));
-      if (active) svg.appendChild(el("rect", {x: 56, y: y + 4, width: g[k] * 14, height: 18, rx: 4, fill: "var(--accent)"}));
-      if (active) svg.appendChild(el("text", {x: 60 + g[k] * 14, y: y + 18, class: "a"}, `g${k + 1}`));
+      if (active) svg.appendChild(el("rect", {x: 56, y: y + 4, width: g[k] * 22, height: 18, rx: 4, fill: "var(--accent)"}));
+      if (active) svg.appendChild(el("text", {x: 60 + g[k] * 22, y: y + 18, class: "a"}, `g${k + 1}`));
       if (active) {
         let x = 186;
         const parts = zero ? [k] : [...Array(k + 1).keys()];
-        parts.forEach(j => { const w = g[j] * 14; svg.appendChild(el("rect", {x, y: y + 4, width: w - 2, height: 18, rx: 3, fill: j === k ? "var(--accent)" : "var(--bad)", opacity: j === k ? 1 : .55})); x += w; });
+        parts.forEach(j => { const w = g[j] * 12; svg.appendChild(el("rect", {x, y: y + 4, width: w - 2, height: 18, rx: 3, fill: j === k ? "var(--accent)" : "var(--bad)", opacity: j === k ? 1 : .55})); x += w; });
         svg.appendChild(el("text", {x: 186, y: y + 40, class: zero ? "g" : "r"}, zero ? `= g${k + 1}  ✓` : "= " + parts.map(j => `g${j + 1}`).join(" + ") + (k ? "  ✗" : "")));
       }
     }
@@ -1196,18 +1197,37 @@ const hwMap = (id, on = {}) => {
   const RC = ["var(--accent)", "var(--r1)", "var(--r2)", "var(--r3)"]; // one colour per rank
   // o = other ranks' chips: W / d (data) / g (.grad); "{i}" → rank number, "{L}" → its initial weights letter
   const S = [
-    {code: [], z: {}, c: {Wram: ["p", "W·A"]}, o: {W: ["p", "W·{L} (RAM)"]}, mv: [], calls: [],
-      say: `<b>Start.</b> torchrun starts one process per GPU (here ${NR}). Each builds the model itself, and the initial weights are <b>random</b>: rank 0 has W = <b>A</b>, ranks 1–3 have <b>B, C, D</b>. All different! Nothing is on a GPU yet.`},
-    {code: [0], z: {main: "model = Net().cuda()", pcie: 1, mem: 1, others: 1}, c: {W: ["h", "W·A"]}, o: {W: ["h", "W·{L}"]},
+    {code: [], z: {}, c: {}, o: {}, mv: [], calls: ["torchrun --nproc_per_node=4"],
+      reads: ["torchrun sets RANK, LOCAL_RANK, WORLD_SIZE for each process"],
+      say: `<b>Start.</b> torchrun starts ${NR} processes (one per GPU). Each runs the same script. Nothing is built yet.`},
+    {code: [0], z: {main: "Net()", ram: 1, others: 1}, c: {Wram: ["h", "W·A"]}, o: {W: ["h", "W·{L} in RAM"]}, mv: [],
+      calls: ["Net()", "random init → this rank's RAM"],
+      say: "<b>Net().</b> Each rank builds the model in <b>its own RAM</b> with <b>random</b> weights: A, B, C, D. All different. Nothing on a GPU yet."},
+    {code: [0], z: {main: ".cuda()", pcie: 1, mem: 1, others: 1}, c: {Wram: ["p", "W·A"], W: ["h", "W·A"]}, o: {W: ["h", "W·{L} → GPU {i}"]},
       mv: [["Wram", "pcie", "W"]],
-      calls: ["Net()", "model.cuda()", "PCIe copy: W → this rank's GPU"],
-      reads: [".cuda() → GPU number LOCAL_RANK (set by torchrun)"],
-      say: "<b>1a · .cuda().</b> Each rank copies <b>its own</b> W over PCIe to <b>its own</b> GPU. PCIe is the road inside one machine (CPU RAM → GPU). Still all different: A, B, C, D."},
-    {code: [1, 2, 3, 4, 5], z: {main: "DDP(model) + loader", mem: 1, comm: "broadcast W (once)", link: 1, others: 1}, c: {W: ["p", "W·A"], bA: "h", bB: "h", bC: "h"}, o: {W: ["h", "W·A copied"]},
+      calls: [".cuda()", "PCIe copy: RAM → this rank's GPU"],
+      reads: [".cuda() → GPU number LOCAL_RANK"],
+      say: "<b>.cuda().</b> 4 copies at the same time, each on <b>its own</b> road: rank i's RAM → PCIe → <b>GPU i</b>. No GPU talks to another yet. Still A, B, C, D."},
+    {code: [1], z: {main: "DDP(model) ①", mem: 1, comm: "broadcast W (once)", link: 1, others: 1}, c: {W: ["p", "W·A"]}, o: {W: ["h", "W·A copied"]},
       mv: OTHERS(["W", "comm", "link"]),
-      calls: ["DDP(model)", "① broadcast(W) from rank 0 → NCCL", "② Reducer: buckets + a hook per parameter (every rank)", "sampler learns its rank"],
-      reads: ["DDP: device_ids, bucket_cap_mb=25, broadcast_buffers=True", "sampler: rank, num_replicas=4 (from torchrun env), shuffle=True, seed=0, drop_last=False"],
-      say: "<b>1b · DDP(model), once.</b> ① <b>broadcast</b>: NCCL copies rank 0's W over NVLink/network onto every other rank → all four now hold <b>A</b>. Without this, ranks would start different and stay different, because DDP only averages <b>gradients</b>. This is <b>not</b> the Reducer. ② On every rank the <b>Reducer</b> allocates buckets in GPU memory and registers a <b>hook on every parameter</b> (each layer's weight and bias)."},
+      calls: ["DDP(model)", "① broadcast(W) from rank 0", "NCCL → every GPU"],
+      reads: ["DDP: broadcast params + buffers from rank 0"],
+      say: "<b>DDP ① broadcast.</b> NCCL copies rank 0's W onto every GPU (NVLink here) → all four hold <b>A</b>. Only once: after this, only gradients travel."},
+    {code: [1], z: {main: "DDP(model) ②", mem: 1, others: 1}, c: {W: ["p", "W·A"], bA: ["h", "A empty"], bB: ["h", "B empty"], bC: ["h", "C empty"]}, o: {W: ["p", "W·A"]}, mv: [],
+      calls: ["② Reducer created", "params → buckets (last layer first)", "bucket buffers in GPU memory"],
+      reads: ["DDP: bucket_cap_mb=25"],
+      say: "<b>DDP ② buckets.</b> On every rank the Reducer groups parameters: A = L6+L5, B = L4+L3, C = L2+L1. <b>Empty</b> buffers in GPU memory for now."},
+    {code: [1], z: {main: "DDP(model) ③", mem: 1, others: 1}, c: {W: ["p", "W·A"], bA: ["p", "A empty"], bB: ["p", "B empty"], bC: ["p", "C empty"], grad: ["h", "hook on every param"]}, o: {W: ["p", "W·A"]}, mv: [],
+      calls: ["③ hook per parameter", "return ddp (wrapped model)"],
+      say: "<b>DDP ③ hooks.</b> The Reducer attaches a <b>hook</b> to every parameter. Nothing runs now: autograd will call them during backward. DDP(...) returns the wrapped model <code>ddp</code>."},
+    {code: [2], z: {main: "DistributedSampler(ds)", ram: 1, others: 1}, c: {W: ["p", "W·A"], bA: "p", bB: "p", bC: "p", grad: ["p", "hooks ready"], idx: ["h", "rank 0 of 4"]}, o: {W: ["p", "W·A"], d: ["h", "rank {i} of 4"]}, mv: [],
+      calls: ["DistributedSampler(ds)", "reads its rank + world size", "no indices yet"],
+      reads: ["sampler: rank, num_replicas=4 (from torchrun env), shuffle=True, seed=0"],
+      say: "<b>sampler.</b> Each rank's sampler only learns <b>who it is</b> (rank i of 4). No indices yet: those are made when the loop starts."},
+    {code: [3, 4, 5], z: {main: "DataLoader(...)", workers: "not started yet", ram: 1, others: 1}, c: {W: ["p", "W·A"], bA: "p", bB: "p", bC: "p", grad: ["p", "hooks ready"], idx: ["p", "rank 0 of 4"]}, o: {W: ["p", "W·A"], d: ["p", "rank {i} of 4"]}, mv: [],
+      calls: ["DataLoader(...)", "stores settings only", "workers start at the first next()"],
+      reads: ["DataLoader: batch_size=32, num_workers=2, pin_memory=True"],
+      say: "<b>DataLoader.</b> Only <b>stores the settings</b>. The 2 worker processes start later, when the loop asks for the first batch."},
     {code: [6, 7], z: {main: "sampler.set_epoch(e)", ram: 1, others: 1}, c: {W: ["p", "W·A"], bA: "p", bB: "p", bC: "p", idx: ["h", "idx: my ¼"]}, o: {W: ["p", "W·A"], d: ["h", "idx: ¼ #{i}"]},
       mv: [["main", "idx"]],
       calls: ["sampler.set_epoch(e)", "stores epoch = e"],
@@ -1215,7 +1235,7 @@ const hwMap = (id, on = {}) => {
       say: "<b>Each epoch.</b> <code>set_epoch</code> only <b>stores</b> the epoch number. When the loop starts iterating, every rank shuffles the whole index list with seed = seed + epoch (<b>same order everywhere</b>) and keeps <b>its own positions</b>: every 4th one, starting at its rank number. Four disjoint quarters (Training 5). The chip in RAM is only that <b>list of index numbers</b> — no data yet; the samples are read in the next step."},
     {code: [8], z: {main: "next(loader)", workers: "dataset[i] ×32, collate", ram: 1, others: 1}, c: {W: ["p", "W·A"], bA: "p", bB: "p", bC: "p", idx: ["p", "idx: my ¼"], samples: "h", batch: "h"}, o: {W: ["p", "W·A"], d: ["h", "batch {i}"]},
       mv: [["idx", "wk"], ["wk", "batch"]],
-      calls: ["next(loader)", "sampler → 32 indices", "worker: dataset[i] × 32", "collate → shared memory", "pin thread → pinned RAM"],
+      calls: ["next(loader)", "1st time: start 2 workers", "sampler → 32 indices", "worker: dataset[i] × 32", "collate → shared memory", "pin thread → pinned RAM"],
       reads: ["DataLoader: batch_size=32, num_workers=2, pin_memory=True, persistent_workers=False, collate_fn", "sampler: seed + epoch, rank, num_replicas"],
       say: "<b>Data, on the CPU.</b> A <b>worker process</b> calls your <code>dataset[i]</code> 32 times and collates one batch; a pin-memory thread copies it into <b>pinned RAM</b> (Training 3, 5). Every other rank does the same with <b>its</b> indices → <b>4 different batches</b>. This is where DDP's speedup comes from: each GPU works on different samples."},
     {code: [9], z: {main: "xb.cuda()", ram: 1, pcie: 1, mem: 1, others: 1}, c: {W: ["p", "W·A"], bA: "p", bB: "p", bC: "p", idx: ["p", "idx: my ¼"], batch: "p", xb: "h"}, o: {W: ["p", "W·A"], d: ["h", "xb {i}"]},
@@ -1358,9 +1378,9 @@ const hwMap = (id, on = {}) => {
       setTimeout(() => cks.forEach(x => x.classList.remove("cur")), 150 + cks.length * per + 600);
     }
     code.innerHTML = LINES.map(([t, c], i) => `<span class="ln${st.code.includes(i) ? " on" : ""}">${esc(t)}${c ? "  <span class=\"cm\">" + esc(c) + "</span>" : ""}</span>`).join("");
-    const lbl = ["0", "1a", "1b", "2", "3", "4", "5", "6a", "6b", "7a", "7b", "8", "9"][s];
+    const lbl = ["0", "1a", "1b", "1c", "1d", "1e", "1f", "1g", "2", "3", "4", "5", "6a", "6b", "7a", "7b", "8", "9"][s];
     const mm = st.say.match(/^(<b>[\s\S]*?<\/b>)([\s\S]*)$/);
-    say.innerHTML = `<b>${lbl}/9</b> · ` + (mm && mm[2].trim() ? `${mm[1]} <details class="more"><summary>more</summary>${mm[2]}</details>` : st.say);
+    say.innerHTML = `<b>${lbl}</b> · ` + (mm && mm[2].trim() ? `${mm[1]} <details class="more"><summary>more</summary>${mm[2]}</details>` : st.say);
   }
   document.getElementById("l11anext").onclick = () => { if (s < S.length - 1) { s++; draw(); } };
   document.getElementById("l11aback").onclick = () => { if (s > 0) { s--; draw(); } };
@@ -1771,7 +1791,7 @@ const hwMap = (id, on = {}) => {
     iface: [8, 140, 200, 32, "interface  eth0", "the OS's name for a network port", "sw"],
     nic: [8, 186, 200, 32, "NIC (network card)", "hardware, plugged into PCIe", "hw"],
     sw: [228, 186, 104, 32, "switch", "in the rack", "hw"],
-    remote: [228, 26, 104, 34, "remote server", "(registry)", "hw"],
+    remote: [228, 26, 104, 70, "remote server", "(registry)", "hw"],
   };
   const M = {
     hw: {on: ["iface", "nic", "sw", "remote"], out: "$ ip link            # interfaces the OS knows\\n1: lo       (loopback, inside the machine only)\\n2: eth0     (backed by the NIC)\\n3: docker0  (virtual bridge for containers)\\n$ lspci | grep -i ethernet   # the actual card on PCIe\\n  Ethernet controller: … 10GbE",
@@ -1799,7 +1819,7 @@ const hwMap = (id, on = {}) => {
     }
     // cables
     svg.appendChild(el("path", {d: "M208 202 H228", stroke: "var(--muted)", "stroke-width": 3, fill: "none"}));
-    svg.appendChild(el("path", {d: "M318 186 V60", stroke: "var(--muted)", "stroke-width": 3, fill: "none"}));
+    svg.appendChild(el("path", {d: "M280 186 V96", stroke: "var(--muted)", "stroke-width": 3, fill: "none"}));
     T(212, 236, "cable", "m", 9.5);
     // tool labels on the left edge
     [["ss -ti", 80], ["sar -n ETCP", 118], ["sar -n DEV", 156]].forEach(([t, y]) => { const k = t === "ss -ti" ? "ss" : t.includes("ETCP") ? "etcp" : "dev"; T(222, y + 4, "← " + t, mode === k ? "a b" : "m", 10); });
@@ -1807,7 +1827,7 @@ const hwMap = (id, on = {}) => {
     if (!reduce) for (let k = 0; k < 3; k++) {
       const g = el("rect", {x: -5, y: -4, width: 10, height: 8, rx: 2, fill: "var(--accent)"});
       g.setAttribute("visibility", "hidden"); g.appendChild(el("set", {attributeName: "visibility", to: "visible", begin: `${k * 1.85}s`, fill: "freeze"}));
-      g.appendChild(el("animateMotion", {dur: "5.6s", begin: `${k * 1.85}s`, repeatCount: "indefinite", path: "M318 60 V202 H108 V42"}));
+      g.appendChild(el("animateMotion", {dur: "5.6s", begin: `${k * 1.85}s`, repeatCount: "indefinite", path: "M280 70 V202 H108 V42"}));
       svg.appendChild(g);
     }
     T(8, 258, "■ = data packets: remote → switch → NIC → kernel → your program", "m", 10);
@@ -1821,18 +1841,20 @@ const hwMap = (id, on = {}) => {
 
 /* ===================== LAB 0 (Training 1: cluster, NVLink vs network) ===================== */
 (() => {
-  const svg = document.getElementById("l0"), say = document.getElementById("l0say");
+  const svg = document.getElementById("l0"), say = document.getElementById("l0say"), rf = document.getElementById("l0rf");
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const Y = [24, 92, 160, 228], gx = k => 52 + k * 21, GW = 17, NC = ["var(--accent)", "var(--r1)", "var(--r2)", "var(--r3)"];
   let mode = "same";
   const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
-  const D = { // first sentence = path + speed (always visible); the rest folds under "more"
-    ram: {say: "<b>RAM → GPU</b> over <b>PCIe</b>, ≈ 32–64 GB/s (Gen4/5 x16). PCIe is the server's main road: every GPU and the NIC hang off it. It carries the batch at <code>.cuda()</code> once per step (built by the DataLoader on the CPU, Training 2), and checkpoints and metrics back out."},
-    same: {say: "<b>Same node:</b> GPU 0 → <b>NVLink</b> → GPU 1, hundreds of GB/s, very low latency. The two GPUs are wired to each other (an NVSwitch links all 8), so the data never leaves the node and never touches the CPU. NCCL sends the gradient straight from one GPU's memory to the other's. Used for all-reduce among the GPUs of <b>one</b> node."},
-    nonv: {say: "<b>Same node, no NVLink:</b> GPU 0 → <b>PCIe</b> → GPU 1, tens of GB/s (several × slower than NVLink). The GPUs still talk directly, but over the shared PCIe road instead of their own fast link. NCCL falls back to PCIe by itself, same code. Faster than the network, slower than NVLink."},
-    cross: {say: "<b>Different nodes:</b> GPU → PCIe → NIC → switch → NIC → PCIe → GPU: ~10× slower than NVLink, and more latency. Each NIC does 100–400 Gbit/s ≈ tens of GB/s. NVLink stops at the edge of the server, so the data goes out through the <b>network card</b> (InfiniBand or Ethernet), through the <b>switch</b>, and back in. Same NCCL call, much slower road. GPUDirect RDMA lets the NIC read GPU memory directly (no copy through the CPU), but it's still the network road."},
-    j2: {say: "<b>16 GPUs on 2 full nodes:</b> network data per node ≈ 2(n−1)/n × S = <b>1.0 × S</b> (S = gradient size, n = 2 nodes). ① Inside each node, 8 GPUs sum over <b>NVLink</b> ② the 2 nodes exchange their sums over the <b>network</b> ③ each node shares the result back over NVLink. Most of the all-reduce stays on fast NVLink; only one exchange between 2 nodes crosses the network."},
-    j4: {say: "<b>16 GPUs as 4 × 4:</b> it may <b>start sooner</b> (fits in scattered free GPUs), but it <b>runs slower</b> than 2 × 8. Network data per node ≈ 2(4−1)/4 × S = <b>1.5 × S</b>, 50% more than 2 × 8. Same 3 phases, but only 4 GPUs per node share NVLink and <b>4 nodes</b> exchange over the network: more hops, and more chances that one slow or failed node holds everyone up. DDP doesn't care how ranks are spread, but <b>each step takes longer</b>."},
+  const D = {
+    same: {rf: [["path", "GPU 0 → <b>NVLink</b> → GPU 1. Never leaves the node, never touches the CPU."], ["speed", "<b>hundreds of GB/s</b> per GPU, very low latency"], ["used for", "all-reduce among the GPUs of <b>one</b> node"]],
+      say: "<b>Same node.</b> The two GPUs are wired to each other through <b>NVLink</b> (and an NVSwitch that links all 8). NCCL sends the gradient straight from one GPU's memory to the other's."},
+    cross: {rf: [["path", "GPU → <b>PCIe</b> → <b>NIC</b> → cable → <b>switch</b> → cable → NIC → PCIe → GPU"], ["speed", "100–400 Gbit/s per NIC ≈ <b>tens of GB/s</b>: often ~10× slower than NVLink, and more latency"], ["note", "GPUDirect RDMA lets the NIC read GPU memory directly (no copy through the CPU), but it's still the network road"]],
+      say: "<b>Different nodes.</b> NVLink stops at the edge of the server. To reach a GPU in another node the data goes out through the <b>network card</b> (InfiniBand or Ethernet), through the <b>switch</b>, and back in. Same NCCL call, much slower road."},
+    j2: {rf: [["how", "1) inside each node, 8 GPUs sum over <b>NVLink</b> · 2) the <b>2 nodes</b> exchange their sums over the <b>network</b> · 3) each node shares the result back over NVLink"], ["network data", "per node ≈ 2(n−1)/n × S = <b>1.0 × S</b> (S = gradient size, n = 2 nodes)"], ["nodes involved", "2"]],
+      say: "<b>16 GPUs on 2 full nodes.</b> Most of the all-reduce happens on the fast NVLink inside each node; only one exchange between the 2 nodes crosses the network. (Simple picture: sum inside the node first, then between nodes.)"},
+    j4: {rf: [["how", "same 3 phases, but only <b>4 GPUs</b> per node share NVLink, and <b>4 nodes</b> exchange over the network"], ["network data", "per node ≈ 2(4−1)/4 × S = <b>1.5 × S</b>: 50% more than 2 × 8"], ["nodes involved", "4: more hops, and more chances that one slow or failed node holds everyone up"]],
+      say: "<b>16 GPUs as 4 × 4.</b> It works (DDP doesn't care how ranks are spread), but more of every step's all-reduce goes over the slow network, so <b>each step takes longer</b>. Trade-off vs 2 × 8: it may <b>start sooner</b> (fits in scattered free GPUs), but it <b>runs slower</b>."},
   };
   function dot(path, color, begin, dur) {
     const c = el("circle", {r: 5, fill: color, stroke: "var(--card)", "stroke-width": 1.5, cx: 0, cy: 0});
@@ -1844,25 +1866,20 @@ const hwMap = (id, on = {}) => {
   function draw() {
     svg.innerHTML = "";
     const job = (i, k) => mode === "j2" ? i < 2 : mode === "j4" ? k < 4 : false;
-    const hot = (i, k) => ((mode === "same" || mode === "nonv") && i === 0 && k < 2) || (mode === "ram" && i === 0 && k === 0) || (mode === "cross" && i < 2 && k === 0);
-    const net = !["same", "ram", "nonv"].includes(mode), usedN = mode === "j2" ? [0, 1] : mode === "j4" ? [0, 1, 2, 3] : mode === "cross" ? [0, 1] : [];
+    const hot = (i, k) => (mode === "same" && i === 0 && k < 2) || (mode === "cross" && i < 2 && k === 0);
+    const net = mode !== "same", usedN = mode === "j2" ? [0, 1] : mode === "j4" ? [0, 1, 2, 3] : mode === "cross" ? [0, 1] : [];
     T(4, 14, "cluster: 4 nodes × 8 GPUs = 32 GPUs", "m", 10.5);
     svg.appendChild(el("rect", {x: 284, y: 24, width: 50, height: 266, rx: 8, class: net ? "boxA" : "box"}));
     T(309, 152, "switch", net ? "a b" : "b", 11, "middle"); T(309, 166, "(network)", "m", 9, "middle");
     Y.forEach((y, i) => {
       svg.appendChild(el("rect", {x: 2, y, width: 256, height: 62, rx: 8, class: "box"}));
       T(7, y + 16, `node ${i + 1}`, "b", 11);
-      const nvOff = mode === "nonv" && i === 0;
       const nvOn = mode === "same" ? i === 0 : (mode === "j2" || mode === "j4") && usedN.includes(i);
       T(7, y + 38, "NVLink", nvOn ? "a b" : "m", 9);
-      const pcOn = mode === "cross" ? i < 2 : (mode === "ram" || mode === "nonv") && i === 0;
-      const ramOn = mode === "ram" && i === 0;
-      svg.appendChild(el("rect", {x: 4, y: y + 42, width: 40, height: 16, rx: 3, class: ramOn ? "boxA" : "box"}));
-      T(24, y + 53, "CPU·RAM", ramOn ? "a b" : "m", 7.5, "middle");
-      T(140, y + 59, "PCIe", pcOn ? "a b" : "m", 8, "middle");
-      if (nvOff) { svg.appendChild(el("rect", {x: 50, y: y + 30, width: 170, height: 8, rx: 3, fill: "none", stroke: "var(--bad)", "stroke-dasharray": "3 3"})); T(135, y + 37, "no NVLink", "r", 8, "middle"); }
-      else svg.appendChild(el("rect", {x: 50, y: y + 30, width: 170, height: 8, rx: 3, fill: nvOn ? "var(--accent)" : "var(--chip)", opacity: nvOn ? .55 : 1}));
-      svg.appendChild(el("path", {d: `M44 ${y + 50} H240 V${y + 28}`, fill: "none", stroke: pcOn ? "var(--accent)" : "var(--line)", "stroke-width": 3.5}));
+      const pcOn = mode === "cross" ? i < 2 : false;
+      T(7, y + 54, "PCIe", pcOn ? "a b" : "m", 9);
+      svg.appendChild(el("rect", {x: 50, y: y + 30, width: 170, height: 8, rx: 3, fill: nvOn ? "var(--accent)" : "var(--chip)", opacity: nvOn ? .55 : 1}));
+      svg.appendChild(el("path", {d: `M60 ${y + 50} H240 V${y + 28}`, fill: "none", stroke: pcOn ? "var(--accent)" : "var(--line)", "stroke-width": pcOn ? 2 : 1.2}));
       for (let k = 0; k < 8; k++) {
         const h = hot(i, k), j = job(i, k);
         svg.appendChild(el("rect", {x: gx(k), y: y + 8, width: GW, height: GW, rx: 3, class: h ? "hot" : j ? "boxA" : "box"}));
@@ -1871,16 +1888,10 @@ const hwMap = (id, on = {}) => {
       const nicOn = net && usedN.includes(i);
       svg.appendChild(el("rect", {x: 224, y: y + 8, width: 32, height: 20, rx: 4, class: nicOn ? "boxA" : "box"}));
       T(240, y + 22, "NIC", nicOn ? "a b" : "m", 9.5, "middle");
-      svg.appendChild(el("path", {d: `M256 ${y + 18} H284`, stroke: nicOn ? "var(--accent)" : "var(--line)", "stroke-width": 1.5, fill: "none"}));
+      svg.appendChild(el("path", {d: `M256 ${y + 18} H284`, stroke: nicOn ? "var(--accent)" : "var(--muted)", "stroke-width": nicOn ? 2.5 : 1.5, fill: "none"}));
     });
-    // legend: road width = speed
-    const lg = [[4, "NVLink ~900 GB/s", 8], [124, "PCIe ~32–64 GB/s", 3.5], [236, "network ~12–50 GB/s", 1.5]];
-    lg.forEach(([x, t, w]) => { svg.appendChild(el("path", {d: `M${x} 308 H${x + 18}`, stroke: "var(--muted)", "stroke-width": w, fill: "none"})); T(x + 22, 311, t, "m", 8.5); });
-    T(4, 299, "road width = speed", "m", 8.5);
     if (!reduce) {
-      if (mode === "same") dot(`M${gx(0) + 8.5} ${Y[0] + 17} V${Y[0] + 34} H${gx(1) + 8.5} V${Y[0] + 17}`, NC[0], 0, 1.2);
-      else if (mode === "ram") dot(`M24 ${Y[0] + 50} H${gx(0) + 8.5} V${Y[0] + 17}`, NC[0], 0, 2.2);
-      else if (mode === "nonv") dot(`M${gx(0) + 8.5} ${Y[0] + 17} V${Y[0] + 50} H${gx(1) + 8.5} V${Y[0] + 17}`, NC[0], 0, 3.4);
+      if (mode === "same") dot(`M${gx(0) + 8.5} ${Y[0] + 17} V${Y[0] + 34} H${gx(1) + 8.5} V${Y[0] + 17}`, NC[0], 0, 2.6);
       else if (mode === "cross") { const a = Y[0], b = Y[1]; dot(`M${gx(0) + 8.5} ${a + 17} V${a + 50} H240 V${a + 28} L256 ${a + 18} H300 V${b + 18} H256 L240 ${b + 28} V${b + 50} H${gx(0) + 8.5} V${b + 17}`, NC[0], 0, 5.6); }
       else usedN.forEach((i, n) => {
         const y = Y[i], last = mode === "j2" ? 7 : 3, nxt = Y[usedN[(n + 1) % usedN.length]];
@@ -1888,6 +1899,7 @@ const hwMap = (id, on = {}) => {
         dot(`M240 ${y + 18} H300 V${nxt + 18} H240`, NC[n], 1.1, 4.3);
       });
     }
+    rf.innerHTML = D[mode].rf.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
     say.innerHTML = D[mode].say;
   }
   document.querySelectorAll("#l0btns [data-m]").forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#l0btns [data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); });
@@ -2172,7 +2184,7 @@ const hwMap = (id, on = {}) => {
     lane(y0 + 8, g ? "compute stream" : "main thread", [["L6", 96, 36], ["L5", 134, 36], ["L4", 172, 36], ["L3", 210, 36], ["L2", 248, 36], ["L1", 286, 36]], "var(--good)");
     lane(y0 + 36, g ? "comm stream" : "gloo thread", [["all-reduce A", 172, 72], ["B", 248, 46], ["C", 300, 36]], "var(--accent)");
     T(4, y0 + 78, g ? "time → · A is sent while L4, L3 compute = overlap" : "time → · both share the same CPU cores → little real overlap", "m", 9.5);
-    T(4, y0 + 96, g ? "Reducer: WHEN · NCCL: moves it · PCIe/NVLink/NIC: carry it" : "same layers; gloo replaces NCCL when there's no GPU", "a", 9.5);
+    T(4, y0 + 96, g ? "Reducer: WHEN · NCCL: moves it · NVLink/NIC: carry it" : "same layers; gloo replaces NCCL when there's no GPU", "a", 9.5);
   }
   document.querySelectorAll("#l0lb [data-b]").forEach(x => x.onclick = () => { b = x.dataset.b; document.querySelectorAll("#l0lb [data-b]").forEach(y => y.setAttribute("aria-pressed", y === x)); draw(); });
   draw();
