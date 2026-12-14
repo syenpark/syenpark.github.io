@@ -143,8 +143,8 @@
     <div class="tocrow"><span class="toclbl">Kubernetes</span><a href="#lab13">1 · who reads which field</a><a href="#lab8">2 · who said no?</a><a href="#lab17">3 · spreading vs bin packing</a><a href="#lab18">4 · gang scheduling</a><a href="#lab4">5 · Deployment + Service</a></div>
     <div class="tocrow"><span class="toclbl">Linux</span><a href="#lab14">1 · vmstat in hardware</a><a href="#lab15">2 · network layers</a><a href="#lab9">3 · diagnose with vmstat</a><a href="#lab20">4 · narrow it down</a></div>
   </nav>
-  <details class="weakbox" open><summary>⚠ My weak spots (12)</summary>
-  <table class="weak"><thead><tr><th>❌ I tend to say</th><th>✅ Right</th></tr></thead><tbody><tr><td class="wr">Reducer moves the data</td><td class="rt">autograd <b>calls</b> · hook <b>copies</b> · Reducer <b>decides</b> · NCCL <b>moves</b> <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">step = fwd + bwd + all-reduce</td><td class="rt">step = compute + <b>exposed</b> comm (hidden = free) <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">reuse last bucket count</td><td class="rt">add layers until size ≥ cap → count yourself <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">rank = GPU</td><td class="rt">rank = <b>process</b> (CPU ranks too, gloo) <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">no_sync → 0 calls</td><td class="rt">calls = synced backwards × buckets; last one <b>always</b> syncs <a href="#lab10">Training 10</a></td></tr><tr><td class="wr">rtt is caused by loss</td><td class="rt">loss → cwnd ↓ → speed ≈ cwnd ÷ rtt · loss % = retrans ÷ sent <a href="#lab15">Linux 2</a></td></tr><tr><td class="wr">next step: ss -ti again</td><td class="rt">find WHERE: ip -s link / ethtool -S → mtr <a href="#lab15">Linux 2</a></td></tr><tr><td class="wr">scheduler checks ResourceQuota</td><td class="rt"><b>API server</b> → Forbidden · scheduler → Pending <a href="#lab8">Kubernetes 2</a></td></tr><tr><td class="wr">one rank reads + writes ckpt</td><td class="rt">rank 0 <b>writes</b>, <b>all</b> ranks read <a href="#lab16">Training 11</a></td></tr><tr><td class="wr">data loading runs on GPU</td><td class="rt">DataLoader + workers on <b>CPU</b>; batch crosses PCIe <a href="#lab11a">Training 2</a></td></tr><tr><td class="wr">data is always slowest</td><td class="rt">read the setup → profile → widest block first <a href="#lab19">Training 12</a></td></tr><tr><td class="wr">vmstat, then guess</td><td class="rt">system → process → thread → syscall → app <a href="#lab20">Linux 4</a></td></tr></tbody></table></details>
+  <details class="weakbox" open><summary>⚠ My weak spots (14)</summary>
+  <table class="weak"><thead><tr><th>❌ I tend to say</th><th>✅ Right</th></tr></thead><tbody><tr><td class="wr">Reducer moves the data</td><td class="rt">autograd <b>calls</b> · hook <b>copies</b> · Reducer <b>decides</b> · NCCL <b>moves</b> <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">step = fwd + bwd + all-reduce</td><td class="rt">step = compute + <b>exposed</b> comm (hidden = free) <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">reuse last bucket count</td><td class="rt">add layers until size ≥ cap → count yourself <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">rank = GPU</td><td class="rt">rank = <b>process</b> (CPU ranks too, gloo) <a href="#lab11">Training 9</a></td></tr><tr><td class="wr">no_sync → 0 calls</td><td class="rt">calls = synced backwards × buckets; last one <b>always</b> syncs <a href="#lab10">Training 10</a></td></tr><tr><td class="wr">rtt is caused by loss</td><td class="rt">loss → cwnd ↓ → speed ≈ cwnd ÷ rtt · loss % = retrans ÷ sent <a href="#lab15">Linux 2</a></td></tr><tr><td class="wr">next step: ss -ti again</td><td class="rt">find WHERE: ip -s link / ethtool -S → mtr <a href="#lab15">Linux 2</a></td></tr><tr><td class="wr">scheduler checks ResourceQuota</td><td class="rt"><b>API server</b> → Forbidden · scheduler → Pending <a href="#lab8">Kubernetes 2</a></td></tr><tr><td class="wr">one rank reads + writes ckpt</td><td class="rt">rank 0 <b>writes</b>, <b>all</b> ranks read <a href="#lab16">Training 11</a></td></tr><tr><td class="wr">data loading runs on GPU</td><td class="rt">DataLoader + workers on <b>CPU</b>; batch crosses PCIe <a href="#lab11a">Training 2</a></td></tr><tr><td class="wr">data is always slowest</td><td class="rt">read the setup → profile → widest block first <a href="#lab19">Training 12</a></td></tr><tr><td class="wr">vmstat, then guess</td><td class="rt">system → process → thread → syscall → app <a href="#lab20">Linux 4</a></td></tr><tr><td class="wr">PCIe = only RAM ↔ GPU</td><td class="rt">PCIe = the server's <b>main road</b>: RAM↔GPU, GPU↔NIC, GPU↔GPU without NVLink <a href="#lab0">Training 1</a></td></tr><tr><td class="wr">NCCL is just an API</td><td class="rt">NCCL <b>moves</b> the data (GPU kernels, picks the road) · API = torch.distributed <a href="#lab0">Training 1</a></td></tr></tbody></table></details>
 </header>
 <main>
 <details class="area" id="area-training" open>
@@ -152,20 +152,25 @@
 <section id="lab0">
   <span class="tag">DDP · N1</span>
   <h2>Training 1 · The cluster: GPUs inside a node vs across nodes</h2>
-  <div class="weakline">⚠ NVLink / NIC = road · NCCL = driver · stream = queue</div>
+  <div class="weakline">⚠ PCIe = server's main road (RAM↔GPU, GPU↔NIC) · NVLink = GPU↔GPU shortcut · NIC = exit to other servers<br>⚠ NCCL = the driver that moves data (not just an API) · torch.distributed = the API</div>
   <div class="why"><b>Big picture first.</b> A <b>cluster</b> = several <b>nodes</b> (servers). <details class="more"><summary>more</summary>Each node here has <b>8 GPUs</b>. Inside a node, GPUs talk over <b>NVLink</b> (a direct GPU-to-GPU cable; an NVSwitch connects all 8). Between nodes, data has to leave the GPU, go over <b>PCIe</b> to the node's <b>network card (NIC)</b>, through a <b>switch</b>, and into the other node the same way. NCCL picks the path for you. Pick a case:</details></div>
-  <div class="controls" id="l0btns">
-    <button data-m="same" aria-pressed="true">same node: GPU 0 → GPU 1</button>
-    <button data-m="cross" aria-pressed="false">different nodes</button>
-    <button data-m="j2" aria-pressed="false">16-GPU job as 2 nodes × 8</button>
-    <button data-m="j4" aria-pressed="false">16-GPU job as 4 nodes × 4</button>
+  <div id="l0btns">
+    <div class="controls"><span class="toclbl">one transfer:</span>
+      <button data-m="ram" aria-pressed="false">RAM → GPU</button>
+      <button data-m="same" aria-pressed="true">GPU → GPU, same node</button>
+      <button data-m="nonv" aria-pressed="false">same node, no NVLink</button>
+      <button data-m="cross" aria-pressed="false">different nodes</button>
+    </div>
+    <div class="controls"><span class="toclbl">a 16-GPU job:</span>
+      <button data-m="j2" aria-pressed="false">2 nodes × 8</button>
+      <button data-m="j4" aria-pressed="false">4 nodes × 4</button>
+    </div>
   </div>
-  <svg id="l0" viewBox="0 0 340 300" aria-label="cluster of 4 nodes"></svg>
-  <dl class="rf" id="l0rf"></dl>
+  <svg id="l0" viewBox="0 0 340 318" aria-label="cluster of 4 nodes"></svg>
   <div class="say" id="l0say"></div>
   <div class="so"><b>So what:</b> GPUs in the same node share a fast road (NVLink, hundreds of GB/s). <details class="more"><summary>more</summary>GPUs in different nodes use a much slower road (the network: 100–400 Gbit/s per NIC = tens of GB/s, plus more latency). So a multi-GPU job is fastest when it uses <b>as few nodes as possible</b> (2 × 8 rather than 4 × 4). That's why a job may ask for <b>whole nodes</b>, and why the scheduler's placement matters (Kubernetes 3–4).</details></div>
   <div class="rk">
-    <p class="why"><b>Who moves the data?</b> NVLink / NIC = roads · <b>NCCL</b> = the driver · <b>stream</b> = an in-order GPU work queue.</p>
+    <p class="why"><b>Who moves the data?</b> PCIe / NVLink / NIC = roads · <b>NCCL</b> = the driver · <b>stream</b> = an in-order GPU work queue.</p>
     <div class="controls" id="l0lb">
       <button data-b="nccl" aria-pressed="true">GPU: NCCL</button>
       <button data-b="gloo" aria-pressed="false">CPU: gloo</button>
@@ -177,7 +182,7 @@
 <section id="lab11a">
   <span class="tag">DDP · D10</span>
   <h2>Training 2 · One DDP training step: where does the data go, and who calls whom?</h2>
-  <div class="weakline">⚠ data loading = <b>CPU</b> · only the batch crosses PCIe</div>
+  <div class="weakline">⚠ data loading = <b>CPU</b> · only the batch crosses PCIe · these 4 GPUs share one server → they talk over NVLink (NIC only for other servers)</div>
   <div class="why">4 ranks (one process + one GPU each, <code>torchrun --nproc_per_node=4</code>), a 6-layer model (L1–L6), 3 gradient buckets. <details class="more"><summary>more</summary>The big map is <b>rank 0</b>: <b>CPU</b> (processes + RAM) on top, <b>GPU</b> (memory + 2 streams) below, joined by <b>PCIe</b>. The cards at the bottom are <b>ranks 1–3</b>, doing the same steps at the same time, so you can see what's <b>different</b> (data, gradients) and what's <b>the same</b> (weights). The <b>comm stream</b> is where <b>NCCL</b>, the GPU-to-GPU communication library, runs all-reduce and broadcast. Each press runs one part of the loop: the <b>●</b> shows data moving, <b>calls</b> shows which functions run, in order, and <b>reads</b> shows which settings they read.</details></div>
   <div class="controls"><button class="primary" id="l11anext">Next ▶</button><button id="l11aback">◀ Back</button><button id="l11areset">Reset</button></div>
   <svg id="l11a" viewBox="0 0 340 502" aria-label="hardware map of one DDP step"></svg>
@@ -595,6 +600,14 @@
   <svg id="l20" viewBox="0 0 340 300" aria-label="troubleshooting ladder"></svg>
   <pre class="code" id="l20out" aria-label="tool output"></pre>
   <div class="say" id="l20say"></div>
+  <details class="termsbox"><summary>S state: sleeping, but waiting for WHAT?</summary>
+  <table class="weak"><thead><tr><th>question</th><th>tool</th><th>what you see</th></tr></thead><tbody>
+  <tr><td>in S?</td><td><code>ps -eo pid,stat,comm</code></td><td>STAT = S (vmstat shows only R as r, D as b)</td></tr>
+  <tr><td>how often it sleeps</td><td><code>pidstat -w -p PID 1</code></td><td>cswch/s high = keeps waiting</td></tr>
+  <tr><td>where in the kernel</td><td><code>ps -o wchan= -p PID</code></td><td>e.g. futex_wait, sk_wait_data</td></tr>
+  <tr><td>which syscall</td><td><code>strace -p PID</code></td><td>futex = lock · poll/recvmsg = network</td></tr>
+  <tr><td>which Python line</td><td><code>py-spy dump --pid PID</code></td><td>e.g. stuck in all_reduce / backward</td></tr>
+  </tbody></table></details>
 </section>
 
 </details>
@@ -853,12 +866,12 @@ const hwMap = (id, on = {}) => {
     for (let k = 0; k < 3; k++) {
       const y = 28 + k * 54, active = k < s;
       svg.appendChild(el("text", {x: 6, y: y + 16, class: active ? "b" : "m"}, `step ${k + 1}`));
-      if (active) svg.appendChild(el("rect", {x: 56, y: y + 4, width: g[k] * 22, height: 18, rx: 4, fill: "var(--accent)"}));
-      if (active) svg.appendChild(el("text", {x: 60 + g[k] * 22, y: y + 18, class: "a"}, `g${k + 1}`));
+      if (active) svg.appendChild(el("rect", {x: 56, y: y + 4, width: g[k] * 14, height: 18, rx: 4, fill: "var(--accent)"}));
+      if (active) svg.appendChild(el("text", {x: 60 + g[k] * 14, y: y + 18, class: "a"}, `g${k + 1}`));
       if (active) {
         let x = 186;
         const parts = zero ? [k] : [...Array(k + 1).keys()];
-        parts.forEach(j => { const w = g[j] * 12; svg.appendChild(el("rect", {x, y: y + 4, width: w - 2, height: 18, rx: 3, fill: j === k ? "var(--accent)" : "var(--bad)", opacity: j === k ? 1 : .55})); x += w; });
+        parts.forEach(j => { const w = g[j] * 14; svg.appendChild(el("rect", {x, y: y + 4, width: w - 2, height: 18, rx: 3, fill: j === k ? "var(--accent)" : "var(--bad)", opacity: j === k ? 1 : .55})); x += w; });
         svg.appendChild(el("text", {x: 186, y: y + 40, class: zero ? "g" : "r"}, zero ? `= g${k + 1}  ✓` : "= " + parts.map(j => `g${j + 1}`).join(" + ") + (k ? "  ✗" : "")));
       }
     }
@@ -1275,7 +1288,7 @@ const hwMap = (id, on = {}) => {
       if (id === "main" || id === "workers" || id === "compute" || id === "comm") T(x + 7, y + 34, typeof st.z[id] === "string" ? st.z[id] : def, on ? "a b" : "m");
     }
     T(196, 170, "PCIe (inside one machine)", st.z.pcie ? "a b" : "m", 10.5);
-    T(180, 355, "NVLink / network", st.z.link ? "a b" : "m");
+    T(180, 349, "NVLink (same server)", st.z.link ? "a b" : "m", 10.5); T(180, 362, "or NIC → network (other servers)", "m", 9);
     T(10, 355, "● colour = which rank sent it", "m", 10.5);
     T(10, 382, "other ranks: same code, same time", "m", 10.5);
     for (const [id, [x, y, w, label]] of Object.entries(C)) {
@@ -1758,7 +1771,7 @@ const hwMap = (id, on = {}) => {
     iface: [8, 140, 200, 32, "interface  eth0", "the OS's name for a network port", "sw"],
     nic: [8, 186, 200, 32, "NIC (network card)", "hardware, plugged into PCIe", "hw"],
     sw: [228, 186, 104, 32, "switch", "in the rack", "hw"],
-    remote: [228, 26, 104, 70, "remote server", "(registry)", "hw"],
+    remote: [228, 26, 104, 34, "remote server", "(registry)", "hw"],
   };
   const M = {
     hw: {on: ["iface", "nic", "sw", "remote"], out: "$ ip link            # interfaces the OS knows\\n1: lo       (loopback, inside the machine only)\\n2: eth0     (backed by the NIC)\\n3: docker0  (virtual bridge for containers)\\n$ lspci | grep -i ethernet   # the actual card on PCIe\\n  Ethernet controller: … 10GbE",
@@ -1786,7 +1799,7 @@ const hwMap = (id, on = {}) => {
     }
     // cables
     svg.appendChild(el("path", {d: "M208 202 H228", stroke: "var(--muted)", "stroke-width": 3, fill: "none"}));
-    svg.appendChild(el("path", {d: "M280 186 V96", stroke: "var(--muted)", "stroke-width": 3, fill: "none"}));
+    svg.appendChild(el("path", {d: "M318 186 V60", stroke: "var(--muted)", "stroke-width": 3, fill: "none"}));
     T(212, 236, "cable", "m", 9.5);
     // tool labels on the left edge
     [["ss -ti", 80], ["sar -n ETCP", 118], ["sar -n DEV", 156]].forEach(([t, y]) => { const k = t === "ss -ti" ? "ss" : t.includes("ETCP") ? "etcp" : "dev"; T(222, y + 4, "← " + t, mode === k ? "a b" : "m", 10); });
@@ -1794,7 +1807,7 @@ const hwMap = (id, on = {}) => {
     if (!reduce) for (let k = 0; k < 3; k++) {
       const g = el("rect", {x: -5, y: -4, width: 10, height: 8, rx: 2, fill: "var(--accent)"});
       g.setAttribute("visibility", "hidden"); g.appendChild(el("set", {attributeName: "visibility", to: "visible", begin: `${k * 1.85}s`, fill: "freeze"}));
-      g.appendChild(el("animateMotion", {dur: "5.6s", begin: `${k * 1.85}s`, repeatCount: "indefinite", path: "M280 70 V202 H108 V42"}));
+      g.appendChild(el("animateMotion", {dur: "5.6s", begin: `${k * 1.85}s`, repeatCount: "indefinite", path: "M318 60 V202 H108 V42"}));
       svg.appendChild(g);
     }
     T(8, 258, "■ = data packets: remote → switch → NIC → kernel → your program", "m", 10);
@@ -1808,20 +1821,18 @@ const hwMap = (id, on = {}) => {
 
 /* ===================== LAB 0 (Training 1: cluster, NVLink vs network) ===================== */
 (() => {
-  const svg = document.getElementById("l0"), say = document.getElementById("l0say"), rf = document.getElementById("l0rf");
+  const svg = document.getElementById("l0"), say = document.getElementById("l0say");
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const Y = [24, 92, 160, 228], gx = k => 52 + k * 21, GW = 17, NC = ["var(--accent)", "var(--r1)", "var(--r2)", "var(--r3)"];
   let mode = "same";
   const T = (x, y, t, cls, sz, anc) => svg.appendChild(el("text", {x, y, class: cls || "", style: `font-size:${sz || 11}px`, "text-anchor": anc || "start"}, t));
-  const D = {
-    same: {rf: [["path", "GPU 0 → <b>NVLink</b> → GPU 1. Never leaves the node, never touches the CPU."], ["speed", "<b>hundreds of GB/s</b> per GPU, very low latency"], ["used for", "all-reduce among the GPUs of <b>one</b> node"]],
-      say: "<b>Same node.</b> The two GPUs are wired to each other through <b>NVLink</b> (and an NVSwitch that links all 8). NCCL sends the gradient straight from one GPU's memory to the other's."},
-    cross: {rf: [["path", "GPU → <b>PCIe</b> → <b>NIC</b> → cable → <b>switch</b> → cable → NIC → PCIe → GPU"], ["speed", "100–400 Gbit/s per NIC ≈ <b>tens of GB/s</b>: often ~10× slower than NVLink, and more latency"], ["note", "GPUDirect RDMA lets the NIC read GPU memory directly (no copy through the CPU), but it's still the network road"]],
-      say: "<b>Different nodes.</b> NVLink stops at the edge of the server. To reach a GPU in another node the data goes out through the <b>network card</b> (InfiniBand or Ethernet), through the <b>switch</b>, and back in. Same NCCL call, much slower road."},
-    j2: {rf: [["how", "1) inside each node, 8 GPUs sum over <b>NVLink</b> · 2) the <b>2 nodes</b> exchange their sums over the <b>network</b> · 3) each node shares the result back over NVLink"], ["network data", "per node ≈ 2(n−1)/n × S = <b>1.0 × S</b> (S = gradient size, n = 2 nodes)"], ["nodes involved", "2"]],
-      say: "<b>16 GPUs on 2 full nodes.</b> Most of the all-reduce happens on the fast NVLink inside each node; only one exchange between the 2 nodes crosses the network. (Simple picture: sum inside the node first, then between nodes.)"},
-    j4: {rf: [["how", "same 3 phases, but only <b>4 GPUs</b> per node share NVLink, and <b>4 nodes</b> exchange over the network"], ["network data", "per node ≈ 2(4−1)/4 × S = <b>1.5 × S</b>: 50% more than 2 × 8"], ["nodes involved", "4: more hops, and more chances that one slow or failed node holds everyone up"]],
-      say: "<b>16 GPUs as 4 × 4.</b> It works (DDP doesn't care how ranks are spread), but more of every step's all-reduce goes over the slow network, so <b>each step takes longer</b>. Trade-off vs 2 × 8: it may <b>start sooner</b> (fits in scattered free GPUs), but it <b>runs slower</b>."},
+  const D = { // first sentence = path + speed (always visible); the rest folds under "more"
+    ram: {say: "<b>RAM → GPU</b> over <b>PCIe</b>, ≈ 32–64 GB/s (Gen4/5 x16). PCIe is the server's main road: every GPU and the NIC hang off it. It carries the batch at <code>.cuda()</code> once per step (built by the DataLoader on the CPU, Training 2), and checkpoints and metrics back out."},
+    same: {say: "<b>Same node:</b> GPU 0 → <b>NVLink</b> → GPU 1, hundreds of GB/s, very low latency. The two GPUs are wired to each other (an NVSwitch links all 8), so the data never leaves the node and never touches the CPU. NCCL sends the gradient straight from one GPU's memory to the other's. Used for all-reduce among the GPUs of <b>one</b> node."},
+    nonv: {say: "<b>Same node, no NVLink:</b> GPU 0 → <b>PCIe</b> → GPU 1, tens of GB/s (several × slower than NVLink). The GPUs still talk directly, but over the shared PCIe road instead of their own fast link. NCCL falls back to PCIe by itself, same code. Faster than the network, slower than NVLink."},
+    cross: {say: "<b>Different nodes:</b> GPU → PCIe → NIC → switch → NIC → PCIe → GPU: ~10× slower than NVLink, and more latency. Each NIC does 100–400 Gbit/s ≈ tens of GB/s. NVLink stops at the edge of the server, so the data goes out through the <b>network card</b> (InfiniBand or Ethernet), through the <b>switch</b>, and back in. Same NCCL call, much slower road. GPUDirect RDMA lets the NIC read GPU memory directly (no copy through the CPU), but it's still the network road."},
+    j2: {say: "<b>16 GPUs on 2 full nodes:</b> network data per node ≈ 2(n−1)/n × S = <b>1.0 × S</b> (S = gradient size, n = 2 nodes). ① Inside each node, 8 GPUs sum over <b>NVLink</b> ② the 2 nodes exchange their sums over the <b>network</b> ③ each node shares the result back over NVLink. Most of the all-reduce stays on fast NVLink; only one exchange between 2 nodes crosses the network."},
+    j4: {say: "<b>16 GPUs as 4 × 4:</b> it may <b>start sooner</b> (fits in scattered free GPUs), but it <b>runs slower</b> than 2 × 8. Network data per node ≈ 2(4−1)/4 × S = <b>1.5 × S</b>, 50% more than 2 × 8. Same 3 phases, but only 4 GPUs per node share NVLink and <b>4 nodes</b> exchange over the network: more hops, and more chances that one slow or failed node holds everyone up. DDP doesn't care how ranks are spread, but <b>each step takes longer</b>."},
   };
   function dot(path, color, begin, dur) {
     const c = el("circle", {r: 5, fill: color, stroke: "var(--card)", "stroke-width": 1.5, cx: 0, cy: 0});
@@ -1833,20 +1844,25 @@ const hwMap = (id, on = {}) => {
   function draw() {
     svg.innerHTML = "";
     const job = (i, k) => mode === "j2" ? i < 2 : mode === "j4" ? k < 4 : false;
-    const hot = (i, k) => (mode === "same" && i === 0 && k < 2) || (mode === "cross" && i < 2 && k === 0);
-    const net = mode !== "same", usedN = mode === "j2" ? [0, 1] : mode === "j4" ? [0, 1, 2, 3] : mode === "cross" ? [0, 1] : [];
+    const hot = (i, k) => ((mode === "same" || mode === "nonv") && i === 0 && k < 2) || (mode === "ram" && i === 0 && k === 0) || (mode === "cross" && i < 2 && k === 0);
+    const net = !["same", "ram", "nonv"].includes(mode), usedN = mode === "j2" ? [0, 1] : mode === "j4" ? [0, 1, 2, 3] : mode === "cross" ? [0, 1] : [];
     T(4, 14, "cluster: 4 nodes × 8 GPUs = 32 GPUs", "m", 10.5);
     svg.appendChild(el("rect", {x: 284, y: 24, width: 50, height: 266, rx: 8, class: net ? "boxA" : "box"}));
     T(309, 152, "switch", net ? "a b" : "b", 11, "middle"); T(309, 166, "(network)", "m", 9, "middle");
     Y.forEach((y, i) => {
       svg.appendChild(el("rect", {x: 2, y, width: 256, height: 62, rx: 8, class: "box"}));
       T(7, y + 16, `node ${i + 1}`, "b", 11);
+      const nvOff = mode === "nonv" && i === 0;
       const nvOn = mode === "same" ? i === 0 : (mode === "j2" || mode === "j4") && usedN.includes(i);
       T(7, y + 38, "NVLink", nvOn ? "a b" : "m", 9);
-      const pcOn = mode === "cross" ? i < 2 : false;
-      T(7, y + 54, "PCIe", pcOn ? "a b" : "m", 9);
-      svg.appendChild(el("rect", {x: 50, y: y + 30, width: 170, height: 8, rx: 3, fill: nvOn ? "var(--accent)" : "var(--chip)", opacity: nvOn ? .55 : 1}));
-      svg.appendChild(el("path", {d: `M60 ${y + 50} H240 V${y + 28}`, fill: "none", stroke: pcOn ? "var(--accent)" : "var(--line)", "stroke-width": pcOn ? 2 : 1.2}));
+      const pcOn = mode === "cross" ? i < 2 : (mode === "ram" || mode === "nonv") && i === 0;
+      const ramOn = mode === "ram" && i === 0;
+      svg.appendChild(el("rect", {x: 4, y: y + 42, width: 40, height: 16, rx: 3, class: ramOn ? "boxA" : "box"}));
+      T(24, y + 53, "CPU·RAM", ramOn ? "a b" : "m", 7.5, "middle");
+      T(140, y + 59, "PCIe", pcOn ? "a b" : "m", 8, "middle");
+      if (nvOff) { svg.appendChild(el("rect", {x: 50, y: y + 30, width: 170, height: 8, rx: 3, fill: "none", stroke: "var(--bad)", "stroke-dasharray": "3 3"})); T(135, y + 37, "no NVLink", "r", 8, "middle"); }
+      else svg.appendChild(el("rect", {x: 50, y: y + 30, width: 170, height: 8, rx: 3, fill: nvOn ? "var(--accent)" : "var(--chip)", opacity: nvOn ? .55 : 1}));
+      svg.appendChild(el("path", {d: `M44 ${y + 50} H240 V${y + 28}`, fill: "none", stroke: pcOn ? "var(--accent)" : "var(--line)", "stroke-width": 3.5}));
       for (let k = 0; k < 8; k++) {
         const h = hot(i, k), j = job(i, k);
         svg.appendChild(el("rect", {x: gx(k), y: y + 8, width: GW, height: GW, rx: 3, class: h ? "hot" : j ? "boxA" : "box"}));
@@ -1855,10 +1871,16 @@ const hwMap = (id, on = {}) => {
       const nicOn = net && usedN.includes(i);
       svg.appendChild(el("rect", {x: 224, y: y + 8, width: 32, height: 20, rx: 4, class: nicOn ? "boxA" : "box"}));
       T(240, y + 22, "NIC", nicOn ? "a b" : "m", 9.5, "middle");
-      svg.appendChild(el("path", {d: `M256 ${y + 18} H284`, stroke: nicOn ? "var(--accent)" : "var(--muted)", "stroke-width": nicOn ? 2.5 : 1.5, fill: "none"}));
+      svg.appendChild(el("path", {d: `M256 ${y + 18} H284`, stroke: nicOn ? "var(--accent)" : "var(--line)", "stroke-width": 1.5, fill: "none"}));
     });
+    // legend: road width = speed
+    const lg = [[4, "NVLink ~900 GB/s", 8], [124, "PCIe ~32–64 GB/s", 3.5], [236, "network ~12–50 GB/s", 1.5]];
+    lg.forEach(([x, t, w]) => { svg.appendChild(el("path", {d: `M${x} 308 H${x + 18}`, stroke: "var(--muted)", "stroke-width": w, fill: "none"})); T(x + 22, 311, t, "m", 8.5); });
+    T(4, 299, "road width = speed", "m", 8.5);
     if (!reduce) {
-      if (mode === "same") dot(`M${gx(0) + 8.5} ${Y[0] + 17} V${Y[0] + 34} H${gx(1) + 8.5} V${Y[0] + 17}`, NC[0], 0, 2.6);
+      if (mode === "same") dot(`M${gx(0) + 8.5} ${Y[0] + 17} V${Y[0] + 34} H${gx(1) + 8.5} V${Y[0] + 17}`, NC[0], 0, 1.2);
+      else if (mode === "ram") dot(`M24 ${Y[0] + 50} H${gx(0) + 8.5} V${Y[0] + 17}`, NC[0], 0, 2.2);
+      else if (mode === "nonv") dot(`M${gx(0) + 8.5} ${Y[0] + 17} V${Y[0] + 50} H${gx(1) + 8.5} V${Y[0] + 17}`, NC[0], 0, 3.4);
       else if (mode === "cross") { const a = Y[0], b = Y[1]; dot(`M${gx(0) + 8.5} ${a + 17} V${a + 50} H240 V${a + 28} L256 ${a + 18} H300 V${b + 18} H256 L240 ${b + 28} V${b + 50} H${gx(0) + 8.5} V${b + 17}`, NC[0], 0, 5.6); }
       else usedN.forEach((i, n) => {
         const y = Y[i], last = mode === "j2" ? 7 : 3, nxt = Y[usedN[(n + 1) % usedN.length]];
@@ -1866,7 +1888,6 @@ const hwMap = (id, on = {}) => {
         dot(`M240 ${y + 18} H300 V${nxt + 18} H240`, NC[n], 1.1, 4.3);
       });
     }
-    rf.innerHTML = D[mode].rf.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
     say.innerHTML = D[mode].say;
   }
   document.querySelectorAll("#l0btns [data-m]").forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#l0btns [data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); });
@@ -2132,7 +2153,7 @@ const hwMap = (id, on = {}) => {
       ["DDP Reducer", "bucket A full → ask for all-reduce", "decides WHEN", false],
       ["torch.distributed", "all_reduce(A, async_op=True)", "the API", false],
       [g ? "NCCL" : "gloo", g ? "GPU kernels move + sum the data" : "CPU threads move + sum the data", "MOVES the data", true],
-      [g ? "NVLink · NIC" : "RAM · loopback · NIC", g ? "inside node · across nodes" : "same machine · across machines", "the roads", false],
+      [g ? "NVLink · PCIe · NIC" : "RAM · loopback · NIC", g ? "GPU↔GPU · inside server · to other servers" : "same machine · across machines", "the roads", false],
     ];
     T(4, 13, "who does what, top → bottom", "m", 10);
     L.forEach(([name, sub, role, hot], i) => {
@@ -2151,7 +2172,7 @@ const hwMap = (id, on = {}) => {
     lane(y0 + 8, g ? "compute stream" : "main thread", [["L6", 96, 36], ["L5", 134, 36], ["L4", 172, 36], ["L3", 210, 36], ["L2", 248, 36], ["L1", 286, 36]], "var(--good)");
     lane(y0 + 36, g ? "comm stream" : "gloo thread", [["all-reduce A", 172, 72], ["B", 248, 46], ["C", 300, 36]], "var(--accent)");
     T(4, y0 + 78, g ? "time → · A is sent while L4, L3 compute = overlap" : "time → · both share the same CPU cores → little real overlap", "m", 9.5);
-    T(4, y0 + 96, g ? "Reducer: WHEN · NCCL: moves it · NVLink/NIC: carry it" : "same layers; gloo replaces NCCL when there's no GPU", "a", 9.5);
+    T(4, y0 + 96, g ? "Reducer: WHEN · NCCL: moves it · PCIe/NVLink/NIC: carry it" : "same layers; gloo replaces NCCL when there's no GPU", "a", 9.5);
   }
   document.querySelectorAll("#l0lb [data-b]").forEach(x => x.onclick = () => { b = x.dataset.b; document.querySelectorAll("#l0lb [data-b]").forEach(y => y.setAttribute("aria-pressed", y === x)); draw(); });
   draw();

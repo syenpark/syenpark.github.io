@@ -434,7 +434,8 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } c
 
 const WEAK = {
   D10: "autograd CALLS · hook COPIES · Reducer DECIDES · NCCL MOVES",
-  R1: "Reducer decides WHEN · NCCL moves the data (comm stream)",
+  R1: "Reducer decides WHEN · NCCL moves the data (comm stream) · torch.distributed = the API",
+  N1: "PCIe = server's main road (RAM↔GPU, GPU↔NIC) · NVLink = GPU↔GPU in a server · NIC = to other servers",
   RK: "rank = PROCESS, not GPU",
   D9: "calls = synced backwards × buckets · last one always syncs",
   P1: "step = compute + EXPOSED comm · widest block first",
