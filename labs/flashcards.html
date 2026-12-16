@@ -78,6 +78,71 @@
   .chip.weakchip{border-color:var(--bad,#c2453a);color:var(--bad,#c2453a)}
   .chip.weakchip[aria-pressed="true"]{background:var(--bad,#c2453a);color:#fff}
   details.more summary{cursor:pointer;color:var(--accent);font-size:13px;margin:6px 0}
+
+  /* ===== weak-spot animations (shared by labs + flashcards) ===== */
+  :root{
+    --wW:#2f6fde; --wWs:#e3edfd; --wG:#d97706; --wGs:#fdf0e1; --wD:#2e8b57; --wDs:#e3f3ea;
+    --wC:#8b5cf6; --wCs:#f1ebfe; --wX:#c2453a; --wXs:#f8e5e3; --wS:#8a8a90; --wSs:#f1f0ec; --wN:#1d1d1f;
+    --zcpu:#f5f0e6; --zgpu:#ebf0f5; --zpl:#ffffff; --zline:#d9d7d1;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --wW:#7aa7ff; --wWs:#1f2b44; --wG:#f5a94f; --wGs:#3a2a17; --wD:#5fc48a; --wDs:#1c3327;
+      --wC:#b49bfb; --wCs:#2a2240; --wX:#ef7b70; --wXs:#3a2120; --wS:#9a9aa3; --wSs:#2a2a30; --wN:#ececef;
+      --zcpu:#29251e; --zgpu:#1f242c; --zpl:#1e1e22; --zline:#3a3a40;
+    }
+  }
+  :root[data-theme="dark"]{
+    --wW:#7aa7ff; --wWs:#1f2b44; --wG:#f5a94f; --wGs:#3a2a17; --wD:#5fc48a; --wDs:#1c3327;
+    --wC:#b49bfb; --wCs:#2a2240; --wX:#ef7b70; --wXs:#3a2120; --wS:#9a9aa3; --wSs:#2a2a30; --wN:#ececef;
+    --zcpu:#29251e; --zgpu:#1f242c; --zpl:#1e1e22; --zline:#3a3a40;
+  }
+  .wa{margin:6px 0 2px}
+  .wasvg{width:100%;height:auto;display:block}
+  .wasvg text{font:600 10px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:var(--wN)}
+  .wasvg .wzl{font-weight:500;fill:var(--wS);font-size:9.5px}
+  .wz rect{fill:var(--zpl);stroke:var(--zline);stroke-width:1.2;transition:stroke .5s,stroke-width .5s,opacity .6s}
+  .wz.cpu rect{fill:var(--zcpu)} .wz.gpu rect{fill:var(--zgpu)}
+  .wz.lbl rect{fill:none;stroke:none}
+  .wz.blank rect{fill:none;stroke:none}
+  .wz.bar rect{fill:var(--wSs);stroke:var(--wS)}
+  .wz.W rect{fill:var(--wWs);stroke:var(--wW)} .wz.G rect{fill:var(--wGs);stroke:var(--wG)}
+  .wz.D rect{fill:var(--wDs);stroke:var(--wD)} .wz.C rect{fill:var(--wCs);stroke:var(--wC)}
+  .wz.X rect{fill:var(--wXs);stroke:var(--wX)} .wz.N rect{fill:none;stroke:var(--wN);stroke-dasharray:4 3}
+  .wz.bar .wzl,.wz.W .wzl,.wz.G .wzl,.wz.D .wzl,.wz.C .wzl,.wz.X .wzl,.wz.N .wzl{fill:var(--wN);font-weight:600}
+  .wz.hl rect{stroke:var(--wN);stroke-width:2.6}
+  .wz{transition:opacity .6s} .wz.off{opacity:0}
+  .wc{transition:transform .9s cubic-bezier(.4,.1,.2,1),opacity .6s}
+  .wc rect{stroke-width:1.4;transition:fill .5s,stroke .5s}
+  .wc.off{opacity:0}
+  .wc.W rect{fill:var(--wWs);stroke:var(--wW)} .wc.G rect{fill:var(--wGs);stroke:var(--wG)}
+  .wc.D rect{fill:var(--wDs);stroke:var(--wD)} .wc.C rect{fill:var(--wCs);stroke:var(--wC)}
+  .wc.X rect{fill:var(--wXs);stroke:var(--wX)} .wc.X text{fill:var(--wX)}
+  .wc.S rect{fill:var(--wSs);stroke:var(--wS);stroke-dasharray:3 2} .wc.S text{fill:var(--wS)}
+  .wc.N rect{fill:var(--zpl);stroke:var(--wN)}
+  .wa-ar{opacity:0;animation:waIn .6s .35s forwards}
+  .wa-ar.W{stroke:var(--wW);fill:var(--wW)} .wa-ar.G{stroke:var(--wG);fill:var(--wG)} .wa-ar.D{stroke:var(--wD);fill:var(--wD)}
+  .wa-ar.C{stroke:var(--wC);fill:var(--wC)} .wa-ar.X{stroke:var(--wX);fill:var(--wX)} .wa-ar.S,.wa-ar.N{stroke:var(--wN);fill:var(--wN)}
+  .wa-ar line{stroke-width:1.8} .wa-ar text{stroke:none;font-size:9px}
+  @keyframes waIn{to{opacity:1}}
+  @media (prefers-reduced-motion: reduce){.wc,.wz rect{transition:none}.wa-ar{animation:none;opacity:1}}
+  .wacap{min-height:2.6em;font-size:13px;line-height:1.35;margin:4px 0 6px;padding:6px 9px;border-left:3px solid var(--wS);background:var(--wSs);border-radius:0 8px 8px 0}
+  .wacap b{font-weight:700}
+  .wabar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .wabar button{font:inherit;font-size:13px;border:1px solid var(--zline);background:var(--zpl);color:var(--wN);border-radius:999px;padding:4px 11px;cursor:pointer}
+  .wabar button.pl{background:var(--wN);color:var(--zpl);border-color:var(--wN)}
+  .wabar .wan{margin-left:auto;font-size:12px;color:var(--wS);font-variant-numeric:tabular-nums}
+  .walegend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;margin:6px 0 10px;align-items:center}
+  .walegend i{display:inline-block;width:22px;height:12px;border-radius:4px;border:1.5px solid;vertical-align:-2px;margin-right:4px}
+  .lgW{background:var(--wWs);border-color:var(--wW)!important} .lgG{background:var(--wGs);border-color:var(--wG)!important}
+  .lgD{background:var(--wDs);border-color:var(--wD)!important} .lgC{background:var(--wCs);border-color:var(--wC)!important}
+  .lgS{background:var(--wSs);border-color:var(--wS)!important;border-style:dashed!important} .lgX{background:var(--wXs);border-color:var(--wX)!important}
+  .lgcpu{background:var(--zcpu);border-color:var(--zline)!important} .lggpu{background:var(--zgpu);border-color:var(--zline)!important}
+  .wsgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:10px;margin:8px 0 4px}
+  .ws{border:1px solid var(--zline);border-radius:12px;padding:8px 10px;background:var(--zpl);min-width:0}
+  .wsx{display:block;color:var(--wX);font-size:13px;text-decoration:line-through;text-decoration-thickness:1.5px}
+  .wso{display:block;color:var(--wD);font-size:13px;margin-top:2px}
+  .wso b,.wso code{color:var(--wN)}
 </style>
 </head>
 <body>
@@ -423,7 +488,12 @@ const CARDS = [
   what:"<b>Prevent / contain / recover</b>.",
   how:"Prevent: try/catch at the thread boundary, sanitizers. Contain: a process boundary so one crash can't take everything down. Recover: supervised restart + metrics/alerts + backoff.",
   so:"A C++ segfault kills the whole process, because threads share memory.",
-  en:"I'd prevent it with exception handling and sanitizers, contain it with a process boundary so one crash can't take everything down, and recover with a supervised restart plus metrics and alerts."}
+  en:"I'd prevent it with exception handling and sanitizers, contain it with a process boundary so one crash can't take everything down, and recover with a supervised restart plus metrics and alerts."},
+{ id:"T2D", t:"DDP", q:"Setup: 4 GPUs, DistributedSampler(ds, shuffle=True, seed=0), DataLoader(batch_size=32, num_workers=2). What happens at sampler.set_epoch(3), and when do the workers start?",
+  what:"<b>set_epoch only stores</b> epoch = 3. Workers start and the sampler shuffles at the <b>first next(loader)</b>.",
+  how:"Setting lines (DistributedSampler(), DataLoader(), set_epoch) just store values. The first next(loader) starts the 2 workers; the sampler shuffles all indices with seed + epoch (same order on every rank) and keeps its own every-4th positions.",
+  so:"Same seed + epoch on every rank → identical permutation → each rank takes its own quarter with no messages. New epoch → new order.",
+  en:"set_epoch only stores the epoch; the shuffle and the worker start happen lazily at the first next(loader)."},
 ];
 
 /* ---------- state ---------- */
@@ -432,7 +502,235 @@ let marks = {};
 try { marks = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch(e) { marks = {}; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch(e) {} };
 
+
+/* ===== weak-spot animations: engine =====
+   scene = {h, z:[[id,x,y,w,h,label,kinds]], c:[[id,label,kind]], f:[{at:{chip:zone|[zone,label,kind]}, hl:[zone], show:[zone], a:[[from,to,kind,label]], cap}]}
+   colours: W weights · G grads · D data/indices · C comm (NCCL moves) · S stored only (dashed) · X wrong/error · N neutral */
+const WA_NS = "http://www.w3.org/2000/svg";
+function waEl(tag, attrs, txt){ const e = document.createElementNS(WA_NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (txt != null) e.textContent = txt; return e; }
+function waW(label){ return Math.max(26, label.length * 5.7 + 12); }
+function waMount(host, sc){
+  if (!sc || host.dataset.on) return; host.dataset.on = 1;
+  const H = sc.h || 160, CH = 18;
+  const svg = waEl("svg", {viewBox:`0 0 360 ${H}`, class:"wasvg", role:"img", "aria-label":"animation"});
+  const Z = {};
+  sc.z.forEach(([id,x,y,w,h,label,k]) => {
+    const kinds = (k || "").split(" ").filter(Boolean);
+    const g = waEl("g", {class:"wz " + kinds.join(" ")});
+    g.append(waEl("rect", {x, y, width:w, height:h, rx:7}));
+    const small = h < 40;
+    if (label) g.append(waEl("text", {x:x + 6, y: small ? y + h/2 + 3.5 : y + 12, class:"wzl"}, label));
+    svg.append(g);
+    Z[id] = {x, y, w, h, g, opt:kinds.includes("opt"), small, lw: label ? label.length * 5.4 + 12 : 0};
+  });
+  const arL = waEl("g", {}); svg.append(arL);
+  const C = {};
+  (sc.c || []).forEach(([id,label,kind]) => {
+    const g = waEl("g", {class:"wc off " + (kind || "N")});
+    const r = waEl("rect", {x:0, y:0, width:waW(label), height:CH, rx:5});
+    const t = waEl("text", {x:6, y:12.5}, label);
+    g.append(r, t); svg.append(g);
+    C[id] = {g, r, t, kind:kind || "N", label, x:null, y:null};
+  });
+  const cap = document.createElement("div"); cap.className = "wacap";
+  const bar = document.createElement("div"); bar.className = "wabar";
+  const bPlay = document.createElement("button"); bPlay.className = "pl"; bPlay.textContent = "▶ Play";
+  const bStep = document.createElement("button"); bStep.textContent = "Step ›";
+  const bReset = document.createElement("button"); bReset.textContent = "↺";
+  const num = document.createElement("span"); num.className = "wan";
+  bar.append(bPlay, bStep, bReset, num);
+  host.append(svg, cap, bar);
+  [bPlay, bStep, bReset].forEach(b => b.addEventListener("click", e => e.stopPropagation()));
+  host.addEventListener("click", e => e.stopPropagation());
+
+  function clip(z, px, py){ // point on z's border along the line from z's centre toward (px,py)
+    const cx = z.x + z.w/2, cy = z.y + z.h/2, dx = px - cx, dy = py - cy;
+    if (!dx && !dy) return [cx, cy];
+    const s = Math.min(dx ? (z.w/2) / Math.abs(dx) : 1e9, dy ? (z.h/2) / Math.abs(dy) : 1e9);
+    return [cx + dx * s, cy + dy * s];
+  }
+  function arrow([a, b, k, label]){
+    const A = Z[a], B = Z[b];
+    const acx = A.x + A.w/2, acy = A.y + A.h/2, bcx = B.x + B.w/2, bcy = B.y + B.h/2;
+    const [x1, y1] = clip(A, bcx, bcy), [x2, y2] = clip(B, acx, acy);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1)/len, uy = (y2 - y1)/len;
+    const ex = x2 - ux * 2, ey = y2 - uy * 2;
+    const g = waEl("g", {class:"wa-ar " + (k || "N")});
+    g.append(waEl("line", {x1, y1, x2:ex - ux*6, y2:ey - uy*6}));
+    g.append(waEl("polygon", {points:`${ex},${ey} ${ex - ux*8 - uy*4},${ey - uy*8 + ux*4} ${ex - ux*8 + uy*4},${ey - uy*8 - ux*4}`}));
+    if (label) g.append(waEl("text", {x:(x1 + x2)/2 + 4, y:(y1 + y2)/2 - 4}, label));
+    arL.append(g);
+  }
+  let i = 0, timer = null;
+  function draw(n){
+    const fr = sc.f[n];
+    for (const id in Z){
+      const z = Z[id];
+      z.g.classList.toggle("hl", (fr.hl || []).includes(id));
+      if (z.opt) z.g.classList.toggle("off", !(fr.show || []).includes(id));
+    }
+    const fill = {};
+    for (const id in C){
+      const c = C[id], spec = fr.at && fr.at[id];
+      if (spec == null){ c.g.classList.add("off"); continue; }
+      const [zid, label, kind] = Array.isArray(spec) ? spec : [spec];
+      const lab = label || c.label, kd = kind || c.kind;
+      c.t.textContent = lab; c.r.setAttribute("width", waW(lab));
+      c.g.setAttribute("class", "wc " + kd);
+      const z = Z[zid], w = waW(lab);
+      const st = fill[zid] || (fill[zid] = {x: z.small ? z.x + z.w - 6 : z.x + 6, y: z.small ? z.y + (z.h - CH)/2 : z.y + 18});
+      let x, y;
+      if (z.small){ x = st.x - w; st.x = x - 4; y = st.y; }
+      else { if (st.x + w > z.x + z.w - 4 && st.x > z.x + 6){ st.x = z.x + 6; st.y += CH + 4; } x = st.x; y = st.y; st.x += w + 4; }
+      if (c.x === null){ c.g.style.transition = "none"; c.g.style.transform = `translate(${x}px,${y}px)`; c.g.getBoundingClientRect(); c.g.style.transition = ""; }
+      c.g.style.transform = `translate(${x}px,${y}px)`; c.x = x; c.y = y;
+      c.g.classList.remove("off");
+    }
+    arL.replaceChildren(); (fr.a || []).forEach(arrow);
+    cap.innerHTML = fr.cap || "";
+    num.textContent = `${n + 1} / ${sc.f.length}`;
+  }
+  function stop(){ clearInterval(timer); timer = null; bPlay.textContent = i >= sc.f.length - 1 ? "▶ Replay" : "▶ Play"; }
+  function step(){ if (i < sc.f.length - 1){ i++; draw(i); } if (i >= sc.f.length - 1) stop(); }
+  bPlay.onclick = () => {
+    if (timer){ stop(); return; }
+    if (i >= sc.f.length - 1){ i = 0; draw(0); }
+    bPlay.textContent = "⏸ Pause"; timer = setInterval(step, sc.ms || 2800);
+  };
+  bStep.onclick = () => { if (timer) stop(); step(); };
+  bReset.onclick = () => { stop(); i = 0; draw(0); bPlay.textContent = "▶ Play"; };
+  draw(0);
+}
+function waMountAll(root){ (root || document).querySelectorAll(".wa[data-scene]").forEach(h => waMount(h, WA_SCENES[h.dataset.scene])); }
+
+/* ===== scenes (one per weak spot) ===== */
+const WA_SCENES = {
+reducer: {h:150, z:[["ag",8,26,80,58,"autograd","gpu"],["hk",96,26,80,58,"hook","gpu"],["bk",184,26,80,58,"bucket A","gpu"],["nc",272,26,80,58,"NCCL","gpu"],["rd",184,96,80,44,"Reducer","gpu"],["net",272,96,80,44,"other ranks","plain"]],
+  c:[["g","L5 grad","G"],["f","A full?","S"],["s","all_reduce","C"]],
+  f:[{at:{g:"ag"}, hl:["ag"], cap:"<b>autograd</b> finishes L5's grad → <b>CALLS</b> the hook"},
+     {at:{g:"hk"}, hl:["hk"], a:[["ag","hk","G"]], cap:"<b>hook COPIES</b> the grad…"},
+     {at:{g:"bk"}, hl:["bk"], a:[["hk","bk","G"]], cap:"…into its slot in <b>bucket A</b>"},
+     {at:{g:"bk", f:["rd","A full ✓","N"]}, hl:["rd"], a:[["bk","rd","N"]], cap:"<b>Reducer DECIDES</b>: A is full → call all_reduce(A)"},
+     {at:{g:"bk", f:["rd","A full ✓","N"], s:"nc"}, hl:["nc"], a:[["rd","nc","C"],["nc","net","C","⇄"]], cap:"<b>NCCL MOVES</b> A ⇄ other ranks (comm stream). Reducer moves nothing."}]},
+step: {h:140, z:[["l1",4,26,56,22,"compute","lbl"],["l2",4,56,56,22,"comm","lbl"],
+   ["fw",62,26,46,22,"fwd","bar opt"],["bw",108,26,150,22,"backward","bar opt"],["op",258,26,30,22,"opt","bar opt"],
+   ["c1",150,56,76,22,"AR A","C opt"],["c2",258,56,52,22,"AR B","X opt"],["tot",62,96,248,24,"step = compute + EXPOSED","N opt"]],
+  f:[{show:["fw","bw"], cap:"compute: forward + backward"},
+     {show:["fw","bw","c1"], hl:["c1"], cap:"all-reduce A runs <b>under</b> backward → <b>hidden = free</b>"},
+     {show:["fw","bw","c1","c2"], hl:["c2"], cap:"the last bucket can only start after backward → <b>EXPOSED</b> (red) → GPU waits"},
+     {show:["fw","bw","c1","c2","op","tot"], hl:["tot"], cap:"step = compute + <b>exposed</b> comm (+ optimizer). <b>Not</b> + all the comm."}]},
+bucket: {h:150, z:[["ly",8,24,344,40,"backward order · 4.2 MB each","gpu"],["A",8,76,168,64,"bucket A · cap 13 MB","gpu"],["B",184,76,168,64,"bucket B · cap 13 MB","gpu"]],
+  c:[["sa","0 MB","S"],["sb","0 MB","S"],["L8","L8","G"],["L7","L7","G"],["L6","L6","G"],["L5","L5","G"],["L4","L4","G"],["L3","L3","G"],["L2","L2","G"],["L1","L1","G"]],
+  f:[{at:{L8:"ly",L7:"ly",L6:"ly",L5:"ly",L4:"ly",L3:"ly",L2:"ly",L1:"ly"}, cap:"8 layers. Backward → <b>L8 first</b>. Count, don't reuse an old answer."},
+     {at:{sa:["A","4.2 < 13","S"],L8:"A",L7:"ly",L6:"ly",L5:"ly",L4:"ly",L3:"ly",L2:"ly",L1:"ly"}, hl:["A"], cap:"L8 → A: 4.2 MB, still &lt; cap"},
+     {at:{sa:["A","12.6 < 13","S"],L8:"A",L7:"A",L6:"A",L5:"ly",L4:"ly",L3:"ly",L2:"ly",L1:"ly"}, hl:["A"], cap:"+ L7, L6 → 12.6 MB, still &lt; 13 → keep adding"},
+     {at:{sa:["A","16.8 ≥ 13 ✓","N"],L8:"A",L7:"A",L6:"A",L5:"A",L4:"ly",L3:"ly",L2:"ly",L1:"ly"}, hl:["A"], cap:"+ L5 → 16.8 MB <b>≥ cap → A closes</b> (it can overshoot)"},
+     {at:{sa:["A","16.8 ✓","N"],sb:["B","16.8 ✓","N"],L8:"A",L7:"A",L6:"A",L5:"A",L4:"B",L3:"B",L2:"B",L1:"B"}, hl:["B"], cap:"L4…L1 → B. <b>2 buckets: 4 + 4</b>"}]},
+rank: {h:150, z:[["cpu",8,24,344,54,"CPU · processes","cpu"],["g0",8,98,80,40,"GPU 0","gpu opt"],["g1",96,98,80,40,"GPU 1","gpu opt"],["g2",184,98,80,40,"GPU 2","gpu opt"],["g3",272,98,80,40,"GPU 3","gpu opt"]],
+  c:[["r0","rank 0","N"],["r1","rank 1","N"],["r2","rank 2","N"],["r3","rank 3","N"]],
+  f:[{at:{r0:"cpu",r1:"cpu",r2:"cpu",r3:"cpu"}, show:["g0","g1","g2","g3"], hl:["cpu"], cap:"torchrun starts <b>4 processes</b> = 4 ranks"},
+     {at:{r0:"cpu",r1:"cpu",r2:"cpu",r3:"cpu"}, show:["g0","g1","g2","g3"], a:[["cpu","g0","N"],["cpu","g1","N"],["cpu","g2","N"],["cpu","g3","N"]], cap:"each process <b>drives</b> one GPU (LOCAL_RANK)"},
+     {at:{r0:["cpu","rank 0 · gloo"],r1:["cpu","rank 1 · gloo"]}, hl:["cpu"], cap:"no GPU? 2 CPU processes with gloo are still ranks → <b>rank = process</b>, not GPU"}]},
+nosync: {h:150, z:[["i1",8,24,80,34,"iter 1","gpu"],["i2",96,24,80,34,"iter 2","gpu"],["i3",184,24,80,34,"iter 3","gpu"],["i4",272,24,80,34,"iter 4 · last","gpu"],["gr",8,72,168,62,".grad (adds up)","gpu"],["cm",184,72,168,62,"NCCL calls","gpu"]],
+  c:[["g","g1","G"],["n","0 calls","S"],["a1","AR A","C"],["a2","AR B","C"]],
+  f:[{at:{g:"gr",n:"cm"}, hl:["i1"], cap:"inside <b>no_sync</b>: backward only <b>adds</b> into .grad. No comm."},
+     {at:{g:["gr","g1+g2"],n:"cm"}, hl:["i2"], cap:"iter 2: still adding, 0 calls"},
+     {at:{g:["gr","g1+g2+g3"],n:"cm"}, hl:["i3"], cap:"iter 3: still adding, 0 calls"},
+     {at:{g:["gr","g1+…+g4"],n:["cm","2 calls","N"],a1:"cm",a2:"cm"}, hl:["i4","cm"], a:[["gr","cm","C"]], cap:"last iter is <b>outside</b> no_sync → all-reduce the <b>sum</b>: 2 buckets = <b>2 calls</b>"},
+     {at:{g:["gr","g1+…+g4"],n:["cm","1 × 2 = 2","N"],a1:"cm",a2:"cm"}, hl:["cm"], cap:"calls = synced backwards (1) × buckets (2). <b>Never 0</b>"}]},
+rtt: {h:150, z:[["snd",8,24,80,50,"sender","plain"],["lk",96,24,168,50,"link","plain"],["rcv",272,24,80,50,"receiver","plain"],["m",8,86,344,56,"","blank"]],
+  c:[["p1","pkt","D"],["p2","pkt","D"],["p3","pkt","D"],["cw","cwnd 10","S"],["rt","rtt 50 ms","S"],["sp","speed = 10 ÷ 50","N"],["lp","loss % = retrans ÷ sent","S"]],
+  f:[{at:{p1:"lk",p2:"lk",p3:"lk",cw:"m",rt:"m",sp:"m"}, cap:"speed ≈ <b>cwnd ÷ rtt</b>"},
+     {at:{p1:"lk",p2:["lk","✕ lost","X"],p3:"lk",cw:"m",rt:"m",sp:"m"}, hl:["lk"], cap:"a packet is <b>lost</b>"},
+     {at:{p1:"lk",p3:"lk",cw:["m","cwnd 10 → 5","X"],rt:["m","rtt 50 ms (same)","S"],sp:["m","speed halves","X"]}, hl:["m"], cap:"loss → <b>cwnd shrinks</b> → slower. rtt did <b>not</b> change."},
+     {at:{p1:"lk",p3:"lk",cw:["m","cwnd 5","X"],rt:["m","rtt 50 ms (same)","S"],sp:["m","speed halves","X"],lp:"m"}, hl:["m"], cap:"measure it: loss % = retrans ÷ sent"}]},
+where: {h:140, z:[["s1",8,24,108,56,"ss -ti","plain"],["s2",126,24,108,56,"ip -s link · ethtool -S","plain"],["s3",244,24,108,56,"mtr","plain"]],
+  c:[["f1","retrans ↑","X"],["f2","my NIC drops?","S"],["f3","loss from hop 3","X"]],
+  f:[{at:{f1:"s1"}, hl:["s1"], cap:"ss -ti: retrans ↑ → loss is <b>known</b>. Running it again = same answer."},
+     {at:{f1:"s1",f2:"s2"}, hl:["s2"], a:[["s1","s2","N"]], cap:"next: <b>WHERE</b>? my host first: NIC counters"},
+     {at:{f1:"s1",f2:["s2","my NIC clean ✓","D"],f3:"s3"}, hl:["s3"], a:[["s2","s3","N"]], cap:"then the path: <b>mtr</b> shows which hop starts losing"}]},
+quota: {h:150, z:[["k",8,24,70,50,"kubectl","plain"],["api",88,24,110,50,"API server","plain"],["sch",208,24,70,50,"scheduler","plain"],["nd",288,24,64,50,"node","plain"],["m",8,88,344,48,"","blank"]],
+  c:[["q","ResourceQuota","S"],["p","pod","D"]],
+  f:[{at:{q:"api",p:"k"}, cap:"create a pod"},
+     {at:{q:"api",p:"api"}, hl:["api"], a:[["k","api","D"]], cap:"<b>API server</b> checks ResourceQuota (admission)"},
+     {at:{q:"api",p:["m","✕ Forbidden · never stored","X"]}, hl:["api"], cap:"over quota → <b>Forbidden</b> at once. The scheduler never sees it."},
+     {at:{q:"api",p:["sch","pod 2 (fits quota)","D"]}, hl:["sch"], a:[["api","sch","D"]], cap:"another pod within quota → stored → <b>scheduler</b> looks for a node"},
+     {at:{q:"api",p:["m","Pending · no node fits","S"]}, hl:["sch"], cap:"no node has room → <b>Pending</b>. Pending ≠ quota."}]},
+limitrange: {h:140, z:[["k",8,24,80,50,"kubectl","plain"],["api",100,24,252,50,"API server · admission","plain"],["m",8,86,344,44,"","blank"]],
+  c:[["lr","① LimitRange","S"],["rq","② ResourceQuota","S"],["p","pod: cpu=?","D"]],
+  f:[{at:{lr:"api",rq:"api",p:"k"}, cap:"pod with <b>no</b> cpu request"},
+     {at:{lr:"api",rq:"api",p:"m"}, hl:["api"], a:[["k","api","D"]], cap:"arrives at the API server"},
+     {at:{lr:["api","① LimitRange","N"],rq:"api",p:["m","pod: cpu=500m (default)","D"]}, hl:["api"], cap:"① <b>LimitRange fills</b> the default first"},
+     {at:{lr:"api",rq:["api","② used 3.5 + 0.5 ≤ 4 ✓","N"],p:["m","pod: cpu=500m","D"]}, hl:["api"], cap:"② <b>ResourceQuota sums</b>: used + new ≤ hard"}]},
+ckpt: {h:150, z:[["r0",8,24,80,44,"rank 0","gpu"],["r1",96,24,80,44,"rank 1","gpu"],["r2",184,24,80,44,"rank 2","gpu"],["r3",272,24,80,44,"rank 3","gpu"],["dk",120,96,120,44,"disk","plain"]],
+  c:[["s","ckpt","W"],["c0","W","W"],["c1","W","W"],["c2","W","W"],["c3","W","W"]],
+  f:[{at:{c0:"r0",c1:"r1",c2:"r2",c3:"r3"}, cap:"all ranks hold the <b>same</b> W"},
+     {at:{c0:"r0",c1:"r1",c2:"r2",c3:"r3",s:"dk"}, hl:["r0","dk"], a:[["r0","dk","W","save"]], cap:"<b>rank 0 WRITES</b> once (one copy is enough)"},
+     {at:{s:"dk"}, hl:["dk"], cap:"crash → restart: GPUs are empty"},
+     {at:{s:"dk",c0:"r0",c1:"r1",c2:"r2",c3:"r3"}, hl:["r0","r1","r2","r3"], a:[["dk","r0","W"],["dk","r1","W"],["dk","r2","W"],["dk","r3","W"]], cap:"<b>ALL ranks READ</b> it (each onto its own GPU)"}]},
+datacpu: {h:130, z:[["ds",8,24,112,60,"CPU · worker","cpu"],["pin",128,24,86,60,"pinned RAM","cpu"],["pc",222,36,40,36,"PCIe","plain"],["gp",270,24,82,60,"GPU","gpu"]],
+  c:[["s","dataset[i] ×32","D"],["b","batch","D"]],
+  f:[{at:{s:"ds"}, hl:["ds"], cap:"a <b>CPU worker</b> reads + decodes 32 samples"},
+     {at:{b:["ds","batch (collate)"]}, hl:["ds"], cap:"collate → one batch, still on the CPU"},
+     {at:{b:"pin"}, hl:["pin"], a:[["ds","pin","D"]], cap:"pin thread → pinned RAM"},
+     {at:{b:["gp","xb"]}, hl:["gp"], a:[["pin","gp","D"]], cap:"only the <b>batch</b> crosses PCIe. The GPU just computes."}]},
+slowest: {h:130, z:[["l",4,26,40,24,"step","lbl"],["d",46,26,50,24,"data","D opt"],["fw",96,26,40,24,"fwd","bar opt"],["bw",136,26,150,24,"backward","bar opt"],["ex",286,26,40,24,"exp","X opt"],["m",8,66,344,50,"","blank"]],
+  c:[["t","setup: workers? batch? GPUs?","S"]],
+  f:[{at:{t:"m"}, cap:"① read the setup first. Don't guess \"data\"."},
+     {at:{t:"m"}, show:["d","fw","bw","ex"], cap:"② profile one step"},
+     {at:{t:["m","widest = backward","N"]}, show:["d","fw","bw","ex"], hl:["bw"], cap:"③ fix the <b>widest block first</b>. Here: backward, not data."}]},
+ladder: {h:120, z:[["a",8,24,64,52,"system","plain"],["b",77,24,64,52,"process","plain"],["c",146,24,64,52,"thread","plain"],["d",215,24,64,52,"syscall","plain"],["e",284,24,68,52,"app","plain"]],
+  c:[["t1","vmstat","S"],["t2","pidstat","S"],["t3","top -H","S"],["t4","strace","S"],["t5","py-spy","S"]],
+  f:[{at:{t1:"a"}, hl:["a"], cap:"<b>system</b>: CPU / mem / disk busy?"},
+     {at:{t1:"a",t2:"b"}, hl:["b"], a:[["a","b","N"]], cap:"which <b>process</b>?"},
+     {at:{t1:"a",t2:"b",t3:"c"}, hl:["c"], a:[["b","c","N"]], cap:"which <b>thread</b>?"},
+     {at:{t1:"a",t2:"b",t3:"c",t4:"d"}, hl:["d"], a:[["c","d","N"]], cap:"stuck in which <b>syscall</b>? (futex = lock, poll = network)"},
+     {at:{t1:"a",t2:"b",t3:"c",t4:"d",t5:"e"}, hl:["e"], a:[["d","e","N"]], cap:"which <b>line of code</b>? Narrow down — don't guess."}]},
+pcie: {h:170, z:[["ram",8,24,84,40,"RAM","cpu"],["pc",124,24,112,136,"PCIe · main road","plain"],["g0",268,24,84,40,"GPU 0","gpu"],["nv",268,68,84,22,"NVLink","C opt"],["g1",268,94,84,40,"GPU 1","gpu"],["nic",8,120,84,40,"NIC → other servers","plain"]],
+  c:[["b","batch","D"],["g","grads","G"]],
+  f:[{at:{b:"ram"}, cap:"a batch in RAM"},
+     {at:{b:"g0"}, hl:["pc"], a:[["ram","pc","D"],["pc","g0","D"]], cap:"RAM → GPU: <b>PCIe</b>"},
+     {at:{g:"nic"}, hl:["pc"], a:[["g0","pc","G"],["pc","nic","G"]], cap:"GPU → NIC (other servers): <b>also PCIe</b>"},
+     {at:{g:"g1"}, hl:["pc"], a:[["g0","pc","G"],["pc","g1","G"]], cap:"GPU ↔ GPU with <b>no NVLink</b>: PCIe again"},
+     {at:{g:"g1"}, show:["nv"], hl:["nv"], a:[["g0","g1","C"]], cap:"with NVLink: GPU ↔ GPU <b>shortcut</b>, skips PCIe"}]},
+nccl: {h:180, z:[["you",8,24,344,32,"your code","plain"],["td",8,62,344,32,"torch.distributed = API","plain"],["nc",8,100,344,32,"NCCL = moves (GPU kernels)","C"],["rd",8,138,344,32,"road","plain"]],
+  c:[["g","bucket A","G"]],
+  f:[{at:{g:["you","loss.backward()"]}, hl:["you"], cap:"your code runs backward"},
+     {at:{g:["td","all_reduce(A)"]}, hl:["td"], a:[["you","td","G"]], cap:"torch.distributed: just a <b>call</b> (the API)"},
+     {at:{g:["nc","send/recv kernels"]}, hl:["nc"], a:[["td","nc","C"]], cap:"<b>NCCL</b> does the work: GPU kernels, picks the road"},
+     {at:{g:["rd","NVLink / PCIe / NIC ⇄","C"]}, hl:["rd"], a:[["nc","rd","C"]], cap:"the bytes move on the road NCCL picked"}]},
+shuffle: {h:150, z:[["sm",8,24,168,64,"DistributedSampler","plain"],["dl",184,24,168,64,"DataLoader","plain"],["m",8,98,344,44,"","blank"]],
+  c:[["sh","shuffle=True","S"],["sd","seed=0","S"],["bs","batch_size=32","S"],["nw","num_workers=2","S"],["x","shuffle=True","X"]],
+  f:[{at:{sh:"m",sd:"m",bs:"m",nw:"m"}, cap:"who owns which setting?"},
+     {at:{sh:["sm","shuffle=True","N"],sd:["sm","seed=0","N"],bs:"m",nw:"m"}, hl:["sm"], a:[["m","sm","N"]], cap:"<b>which</b> indices, what <b>order</b> → sampler"},
+     {at:{sh:["sm","shuffle=True","N"],sd:["sm","seed=0","N"],bs:["dl","batch_size=32","N"],nw:["dl","num_workers=2","N"]}, hl:["dl"], cap:"<b>how</b> to batch + load → DataLoader"},
+     {at:{sh:["sm","shuffle=True","N"],sd:["sm","seed=0","N"],bs:["dl","batch_size=32","N"],nw:["dl","num_workers=2","N"],x:["dl","✕ shuffle=True → error","X"]}, hl:["dl"], cap:"shuffle on the DataLoader <b>too</b> → error"}]},
+broadcast: {h:170, z:[["r0",8,24,80,56,"rank 0","gpu"],["r1",96,24,80,56,"rank 1","gpu"],["r2",184,24,80,56,"rank 2","gpu"],["r3",272,24,80,56,"rank 3","gpu"],["m",8,94,344,64,"","blank"]],
+  c:[["w0","W·A","W"],["w1","W·B","W"],["w2","W·C","W"],["w3","W·D","W"],["g0","g0","G"],["g1","g1","G"],["g2","g2","G"],["g3","g3","G"],["hk","hooks","S"],["ar","all-reduce","C"]],
+  f:[{at:{w0:"r0",w1:"r1",w2:"r2",w3:"r3"}, cap:"1a–1b: <b>each</b> rank builds its own random W → its own GPU. All <b>different</b>."},
+     {at:{w0:"r0",w1:["r1","W·A"],w2:["r2","W·A"],w3:["r3","W·A"],hk:["m","hooks: registered, not run","S"]}, a:[["r0","r1","C"],["r0","r2","C","broadcast · once"],["r0","r3","C"]], cap:"1c DDP(): <b>broadcast</b> rank 0's W, <b>once</b> → overwrites. Hooks only <b>registered</b>."},
+     {at:{w0:"r0",w1:["r1","W·A"],w2:["r2","W·A"],w3:["r3","W·A"],g0:"r0",g1:"r1",g2:"r2",g3:"r3",hk:["m","hooks: RUN now (backward)","G"]}, cap:"every step: different data → <b>different grads</b>. Hooks run."},
+     {at:{w0:"r0",w1:["r1","W·A"],w2:["r2","W·A"],w3:["r3","W·A"],g0:["r0","avg g"],g1:["r1","avg g"],g2:["r2","avg g"],g3:["r3","avg g"],ar:["m","all-reduce · grads · every step","C"]}, hl:["m"], cap:"<b>all-reduce</b> = grads, every step → same update → W stays the same. W is never sent again."}]},
+lazy: {h:170, z:[["sm",8,24,110,64,"sampler","plain"],["dl",126,24,110,64,"DataLoader","plain"],["wk",244,24,108,64,"workers","cpu"],["m",8,100,344,58,"","blank"]],
+  c:[["st","settings","S"],["ep","epoch=3","S"],["w1","worker 1","D"],["w2","worker 2","D"],["ix","shuffle(seed+3) → my ¼","D"]],
+  f:[{at:{st:"dl"}, hl:["dl"], cap:"DataLoader(...): <b>stores</b> settings. Workers? none yet."},
+     {at:{st:"dl",ep:"sm"}, hl:["sm"], cap:"set_epoch(3): <b>stores</b> epoch = 3. Nothing shuffled."},
+     {at:{st:"dl",ep:"sm",w1:"wk",w2:"wk"}, hl:["wk"], a:[["dl","wk","D","next()"]], cap:"<b>first next(loader)</b> → NOW workers start"},
+     {at:{st:"dl",ep:"sm",w1:"wk",w2:"wk",ix:"m"}, hl:["sm"], a:[["sm","m","D"]], cap:"…and the sampler shuffles with seed + epoch → <b>its own</b> indices"}]},
+persist: {h:140, z:[["e1",8,24,168,60,"epoch 1","cpu"],["e2",184,24,168,60,"epoch 2","cpu"],["m",8,96,344,36,"","blank"]],
+  c:[["w1","worker 1","D"],["w2","worker 2","D"],["t","persistent_workers=False","S"]],
+  f:[{at:{w1:"e1",w2:"e1",t:"m"}, cap:"epoch 1: 2 workers"},
+     {at:{w1:["e1","✕ exit","X"],w2:["e1","✕ exit","X"],t:"m"}, hl:["e1"], cap:"False: workers <b>exit</b> at epoch end"},
+     {at:{w1:["e2","restart…","S"],w2:["e2","restart…","S"],t:"m"}, hl:["e2"], cap:"epoch 2 <b>restarts</b> them → startup delay"},
+     {at:{w1:["e2","worker 1 (kept)","D"],w2:["e2","worker 2 (kept)","D"],t:["m","persistent_workers=True","N"]}, hl:["e2"], a:[["e1","e2","D"]], cap:"True: workers <b>PERSIST</b> → no restart"}]},
+};
+const WA_LEGEND = '<div class="walegend"><span><i class="lgW"></i>weights</span><span><i class="lgG"></i>grads</span><span><i class="lgD"></i>data / indices</span><span><i class="lgC"></i>comm (NCCL moves)</span><span><i class="lgS"></i>stored only</span><span><i class="lgX"></i>wrong / error</span><span><i class="lgcpu"></i>CPU</span><span><i class="lggpu"></i>GPU</span></div>';
+
+const WA_MAP = {D10:"reducer",R1:"nccl",N1:"pcie",RK:"rank",D9:"nosync",P1:"step",L5:"rtt",L6:"ladder",K3:"quota",K4:"limitrange",D11:"ckpt",C1:"datacpu",U2:"persist",DL1:"shuffle",B1:"broadcast",T2D:"lazy"};
 const WEAK = {
+  B1: "EACH rank builds W · broadcast = weights, ONCE · all-reduce = grads, EVERY step",
+  DL1: "with DDP: shuffle / seed → DistributedSampler · DataLoader = batch_size, workers",
+  T2D: "setting lines only STORE · work starts at the first next(loader)",
   D10: "autograd CALLS · hook COPIES · Reducer DECIDES · NCCL MOVES",
   R1: "Reducer decides WHEN · NCCL moves the data (comm stream) · torch.distributed = the API",
   N1: "PCIe = server's main road (RAM↔GPU, GPU↔NIC) · NVLink = GPU↔GPU in a server · NIC = to other servers",
@@ -469,7 +767,7 @@ function render(){
     <p class="q">${c.q}</p>
     <p class="hint">Tap to reveal</p>
     <div class="ans">
-      ${WEAK[c.id] ? `<div class="weakrule">⚠ ${WEAK[c.id]}</div>` : ""}
+      ${WEAK[c.id] ? `<div class="weakrule">⚠ ${WEAK[c.id]}</div>` : ""}${WA_MAP[c.id] ? `${WA_LEGEND}<div class="wa" data-scene="${WA_MAP[c.id]}"></div>` : ""}
       <div class="row"><span class="k">What</span><span>${c.what}</span></div>
       ${c.svg ? `<figure>${c.svg}</figure>` : ""}
       <div class="row"><span class="k">So what</span><span>${c.so}</span></div>
@@ -479,6 +777,7 @@ function render(){
         <div class="en">${c.en}</div>
       </details>
     </div>`;
+  waMountAll(card);
   $("#pos").textContent = `${i + 1} / ${list.length}`;
   const ok = CARDS.filter(x => marks[x.id] === "ok").length, no = CARDS.filter(x => marks[x.id] === "no").length;
   $("#stat").textContent = `got it ${ok} · shaky ${no}`;
