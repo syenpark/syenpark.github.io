@@ -157,7 +157,8 @@ description: "Tap-to-reveal review cards: DDP, DataLoader, Kubernetes, Linux tro
 <div class="lab-head">
   <p class="sub">Tap a card to reveal · swipe to move · What / How / So what · <a href="ml-platform.html" style="color:var(--accent)">Interactive labs →</a></p>
   <div class="chips" role="group" aria-label="filter">
-    <button class="chip" data-f="all" aria-pressed="true">All</button>
+    <button class="chip" data-f="today" aria-pressed="true">Today (5)</button>
+    <button class="chip" data-f="all">All</button>
     <button class="chip weakchip" data-f="weak">⚠ Weak spots</button>
     <button class="chip" data-f="DDP">DDP</button>
     <button class="chip" data-f="K8s">K8s</button>
@@ -501,6 +502,16 @@ const CARDS = [
   how:"Setting lines (DistributedSampler(), DataLoader(), set_epoch) just store values. The first next(loader) starts the 2 workers; the sampler shuffles all indices with seed + epoch (same order on every rank) and keeps its own every-4th positions.",
   so:"Same seed + epoch on every rank → identical permutation → each rank takes its own quarter with no messages. New epoch → new order.",
   en:"set_epoch only stores the epoch; the shuffle and the worker start happen lazily at the first next(loader)."},
+{ id:"BC", t:"DDP", q:"Setup: 8 layers, 64 MiB of grads each. bucket_cap_mb = 25. How big is each bucket, and how many all-reduce calls per step?",
+  what:"Each bucket is <b>64 MiB</b> (one whole layer) → <b>8 calls</b>.",
+  how:"After each layer DDP asks: collected ≥ cap? 64 ≥ 25 → send. A layer is never split. With cap 100: 64 → wait, 128 → send, so 4 buckets of 128.",
+  so:"cap 5 and cap 25 give the same 8 buckets, so changing one to the other changes nothing. The cap only matters compared with the layer size.",
+  en:"The cap decides when to send, not how big a bucket can be. With 64 MiB layers, a 25 MB cap still sends one whole layer at a time."},
+{ id:"BB", t:"DDP", q:"Setup: 2 GPUs, model with 512 MiB of grads. You raise the batch from 64 to 512 per GPU. What happens to the grads size and to scaling efficiency?",
+  what:"Grads stay <b>512 MiB</b>. Efficiency goes <b>up</b>.",
+  how:"There is one grad per weight, however many samples are averaged. Only forward and backward take longer, so more of the same all-reduce is hidden under compute.",
+  so:"In my run on 2× A100 the efficiency went from about 78% to about 96%.",
+  en:"Batch size changes the compute time, not the gradient size, so a bigger batch hides more of the communication."},
 ];
 
 /* ---------- state ---------- */
@@ -724,6 +735,20 @@ lazy: {h:170, z:[["sm",8,24,110,64,"sampler","plain"],["dl",126,24,110,64,"DataL
      {at:{st:"dl",ep:"sm"}, hl:["sm"], cap:"set_epoch(3): <b>stores</b> epoch = 3. Nothing shuffled."},
      {at:{st:"dl",ep:"sm",w1:"wk",w2:"wk"}, hl:["wk"], a:[["dl","wk","D","next()"]], cap:"<b>first next(loader)</b> → NOW workers start"},
      {at:{st:"dl",ep:"sm",w1:"wk",w2:"wk",ix:"m"}, hl:["sm"], a:[["sm","m","D"]], cap:"…and the sampler shuffles with seed + epoch → <b>its own</b> indices"}]},
+capwhen: {h:150, z:[["ly",8,24,100,60,"layer done","gpu"],["ck",120,24,110,60,"cap = WHEN","plain"],["bk",242,24,110,60,"bucket = WHAT","gpu"],["m",8,98,344,44,"","blank"]],
+  c:[["a","L8 64","G"],["b","L7 64","G"],["q","cap 25","S"],["r","bucket = 64","N"]],
+  f:[{at:{a:"ly",q:"ck"}, hl:["ly"], cap:"each layer = <b>64 MiB</b> of grads. L8 is done."},
+     {at:{a:"ly",q:["ck","64 ≥ 25 → send","N"]}, hl:["ck"], cap:"cap 25: is 64 ≥ 25? <b>Yes → send now</b>"},
+     {at:{a:"bk",q:"ck",r:"m"}, hl:["bk"], a:[["ly","bk","G"]], cap:"the whole layer goes: bucket = <b>64</b>, not 25. A layer is never split."},
+     {at:{a:"ly",q:["ck","64 ≥ 100? wait","S"]}, hl:["ck"], cap:"now cap 100: 64 is not enough → wait for L7"},
+     {at:{a:"bk",b:"bk",q:["ck","128 ≥ 100 → send","N"],r:["m","bucket = 128","N"]}, hl:["bk"], a:[["ly","bk","G"]], cap:"+ L7 = 128 ≥ 100 → send. Bucket = <b>128</b>"},
+     {at:{q:["ck","cap 5","S"],a:"bk",r:["m","cap 5 = cap 25: both send 64, 8 times","N"]}, hl:["bk"], cap:"cap 5 → 64 again. <b>Same buckets as cap 25</b> → same speed"}]},
+batchsize: {h:150, z:[["d",8,24,100,54,"batch = data","cpu"],["g",120,24,232,54,"grads → buckets","gpu"],["l",4,96,56,24,"backward","lbl"],["s",66,96,60,24,"short","bar opt"],["t",66,96,270,24,"much longer","bar opt"]],
+  c:[["b","64 samples","D"],["w","512 MiB","G"]],
+  f:[{at:{b:"d"}, hl:["d"], cap:"8 layers × 64 MiB. Batch = <b>data</b>: 64 samples per GPU"},
+     {at:{b:"d",w:"g"}, show:["s"], hl:["g"], a:[["d","g","G"]], cap:"backward → <b>one grad per weight</b> = 512 MiB"},
+     {at:{b:["d","512 samples"],w:"g"}, show:["t"], hl:["d"], cap:"batch 512: backward takes longer, but grads are <b>still 512 MiB</b>"},
+     {at:{b:["d","512 samples"],w:["g","16 layers → 1024 MiB"]}, show:["t"], hl:["g"], cap:"only a <b>bigger model</b> makes the grads bigger"}]},
 persist: {h:140, z:[["e1",8,24,168,60,"epoch 1","cpu"],["e2",184,24,168,60,"epoch 2","cpu"],["m",8,96,344,36,"","blank"]],
   c:[["w1","worker 1","D"],["w2","worker 2","D"],["t","persistent_workers=False","S"]],
   f:[{at:{w1:"e1",w2:"e1",t:"m"}, cap:"epoch 1: 2 workers"},
@@ -733,8 +758,11 @@ persist: {h:140, z:[["e1",8,24,168,60,"epoch 1","cpu"],["e2",184,24,168,60,"epoc
 };
 const WA_LEGEND = '<div class="walegend"><span><i class="lgW"></i>weights</span><span><i class="lgG"></i>grads</span><span><i class="lgD"></i>data / indices</span><span><i class="lgC"></i>comm (NCCL moves)</span><span><i class="lgS"></i>stored only</span><span><i class="lgX"></i>wrong / error</span><span><i class="lgcpu"></i>CPU</span><span><i class="lggpu"></i>GPU</span></div>';
 
-const WA_MAP = {D10:"reducer",R1:"nccl",N1:"pcie",RK:"rank",D9:"nosync",P1:"step",L5:"rtt",L6:"ladder",K3:"quota",K4:"limitrange",D11:"ckpt",C1:"datacpu",U2:"persist",DL1:"shuffle",B1:"broadcast",T2D:"lazy"};
+const WA_MAP = {BC:"capwhen",BB:"batchsize",D10:"reducer",R1:"nccl",N1:"pcie",RK:"rank",D9:"nosync",P1:"step",L5:"rtt",L6:"ladder",K3:"quota",K4:"limitrange",D11:"ckpt",C1:"datacpu",U2:"persist",DL1:"shuffle",B1:"broadcast",T2D:"lazy"};
+const TODAY = ["BC", "BB", "T2D", "B1", "P1"]; /* changes weekly */
 const WEAK = {
+  BC: "cap = WHEN to send · bucket = WHAT was sent (whole layers)",
+  BB: "batch = data · bucket = grads · grads size = model size",
   B1: "EACH rank builds W · broadcast = weights, ONCE · all-reduce = grads, EVERY step",
   DL1: "with DDP: shuffle / seed → DistributedSampler · DataLoader = batch_size, workers",
   T2D: "setting lines only STORE · work starts at the first next(loader)",
@@ -752,11 +780,11 @@ const WEAK = {
   C1: "data loading = CPU · only the batch crosses PCIe",
   U2: "persistent_workers=True = workers PERSIST",
 };
-let filter = "all", list = CARDS.slice(), i = 0;
+let filter = "today", list = TODAY.map(id => CARDS.find(c => c.id === id)), i = 0;
 const $ = s => document.querySelector(s);
 
 function applyFilter(){
-  list = CARDS.filter(c => filter === "all" ? true : filter === "shaky" ? marks[c.id] === "no" : filter === "weak" ? !!WEAK[c.id] : c.t === filter);
+  list = filter === "today" ? TODAY.map(id => CARDS.find(c => c.id === id)) : CARDS.filter(c => filter === "all" ? true : filter === "shaky" ? marks[c.id] === "no" : filter === "weak" ? !!WEAK[c.id] : c.t === filter);
   i = Math.min(i, Math.max(0, list.length - 1));
   render();
 }

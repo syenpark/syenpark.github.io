@@ -217,6 +217,12 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 .lab .rf,.lab .terms{margin-bottom:0}
 @media (min-width:1100px){ .wrapper{max-width:calc(1260px - 60px)} }
 
+  section h2{cursor:pointer}
+  section h2::after{content:" ▾";color:var(--muted);font-size:.8em}
+  section.fold h2::after{content:" ▸"}
+  section.fold>*:not(h2):not(:first-child){display:none}
+  section h2:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  details.wsold{margin:8px 0 4px} details.wsold>summary{cursor:pointer;color:var(--muted);font-weight:600;padding:6px 0}
 </style>
 <div class="lab lab-wide">
 <div class="lab-head">
@@ -226,12 +232,12 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
     <div class="tocrow"><span class="toclbl">Kubernetes</span><a href="#lab13">1 · who reads which field</a><a href="#lab8">2 · who said no?</a><a href="#lab17">3 · spreading vs bin packing</a><a href="#lab18">4 · gang scheduling</a><a href="#lab4">5 · Deployment + Service</a></div>
     <div class="tocrow"><span class="toclbl">Linux</span><a href="#lab14">1 · vmstat in hardware</a><a href="#lab15">2 · network layers</a><a href="#lab9">3 · diagnose with vmstat</a><a href="#lab20">4 · narrow it down</a></div>
   </nav>
-  <details class="weakbox" open><summary>⚠ My weak spots (17)</summary><div id="walg"></div><div class="wsgrid"><div class="ws"><span class="wsx">❌ Reducer moves the data</span><span class="wso">✅ autograd <b>calls</b> · hook <b>copies</b> · Reducer <b>decides</b> · NCCL <b>moves</b> <a href="#lab11">Training 9</a></span><div class="wa" data-scene="reducer"></div></div><div class="ws"><span class="wsx">❌ step = fwd + bwd + all-reduce</span><span class="wso">✅ step = compute + <b>exposed</b> comm (hidden = free) <a href="#lab11">Training 9</a></span><div class="wa" data-scene="step"></div></div><div class="ws"><span class="wsx">❌ reuse last bucket count</span><span class="wso">✅ add layers until size ≥ cap → count yourself <a href="#lab11">Training 9</a></span><div class="wa" data-scene="bucket"></div></div><div class="ws"><span class="wsx">❌ rank = GPU</span><span class="wso">✅ rank = <b>process</b> (CPU ranks too, gloo) <a href="#lab11">Training 9</a></span><div class="wa" data-scene="rank"></div></div><div class="ws"><span class="wsx">❌ no_sync → 0 calls</span><span class="wso">✅ calls = synced backwards × buckets; last one <b>always</b> syncs <a href="#lab10">Training 10</a></span><div class="wa" data-scene="nosync"></div></div><div class="ws"><span class="wsx">❌ rtt is caused by loss</span><span class="wso">✅ loss → cwnd ↓ → speed ≈ cwnd ÷ rtt · loss % = retrans ÷ sent <a href="#lab15">Linux 2</a></span><div class="wa" data-scene="rtt"></div></div><div class="ws"><span class="wsx">❌ next step: ss -ti again</span><span class="wso">✅ find WHERE: ip -s link / ethtool -S → mtr <a href="#lab15">Linux 2</a></span><div class="wa" data-scene="where"></div></div><div class="ws"><span class="wsx">❌ scheduler checks ResourceQuota</span><span class="wso">✅ <b>API server</b> → Forbidden · scheduler → Pending <a href="#lab8">Kubernetes 2</a></span><div class="wa" data-scene="quota"></div></div><div class="ws"><span class="wsx">❌ one rank reads + writes ckpt</span><span class="wso">✅ rank 0 <b>writes</b>, <b>all</b> ranks read <a href="#lab16">Training 11</a></span><div class="wa" data-scene="ckpt"></div></div><div class="ws"><span class="wsx">❌ data loading runs on GPU</span><span class="wso">✅ DataLoader + workers on <b>CPU</b>; batch crosses PCIe <a href="#lab11a">Training 2</a></span><div class="wa" data-scene="datacpu"></div></div><div class="ws"><span class="wsx">❌ data is always slowest</span><span class="wso">✅ read the setup → profile → widest block first <a href="#lab19">Training 12</a></span><div class="wa" data-scene="slowest"></div></div><div class="ws"><span class="wsx">❌ vmstat, then guess</span><span class="wso">✅ system → process → thread → syscall → app <a href="#lab20">Linux 4</a></span><div class="wa" data-scene="ladder"></div></div><div class="ws"><span class="wsx">❌ PCIe = only RAM ↔ GPU</span><span class="wso">✅ PCIe = the server's <b>main road</b>: RAM↔GPU, GPU↔NIC, GPU↔GPU without NVLink <a href="#lab0">Training 1</a></span><div class="wa" data-scene="pcie"></div></div><div class="ws"><span class="wsx">❌ NCCL is just an API</span><span class="wso">✅ NCCL <b>moves</b> the data (GPU kernels, picks the road) · API = torch.distributed <a href="#lab0">Training 1</a></span><div class="wa" data-scene="nccl"></div></div><div class="ws"><span class="wsx">❌ shuffle / seed = DataLoader settings (with DDP)</span><span class="wso">✅ with DDP: <code>DistributedSampler(ds, shuffle=True, seed=0)</code> · DataLoader gets <b>batch_size</b> but <b>no</b> shuffle (error if both) <a href="#lab2">Training 4</a></span><div class="wa" data-scene="shuffle"></div></div><div class="ws"><span class="wsx">❌ rank 0 builds W and shares it</span><span class="wso">✅ <b>each</b> rank builds its own random W → <code>DDP()</code> <b>broadcast</b> overwrites with rank 0's, <b>once</b> · hooks <b>registered</b> now, <b>run</b> in backward <a href="#lab11a">Training 2</a></span><div class="wa" data-scene="broadcast"></div></div><div class="ws"><span class="wsx">❌ set_epoch / DataLoader() start the work</span><span class="wso">✅ both only <b>store</b> settings · shuffle + workers start at the <b>first next(loader)</b> <a href="#lab11a">Training 2</a></span><div class="wa" data-scene="lazy"></div></div></div></details>
+  <details class="weakbox" open><summary>⚠ This week: 5 weak spots</summary><div id="walg"></div><div class="wsgrid"><div class="ws"><span class="wsx">❌ cap = the biggest size a bucket can have</span><span class="wso">✅ cap = <b>when</b> to send · bucket = <b>what</b> was sent (whole layers, can be bigger than the cap) <a href="#lab11">Training 9</a></span><div class="wa" data-scene="capwhen"></div></div><div class="ws"><span class="wsx">❌ bigger batch = bigger buckets</span><span class="wso">✅ batch = <b>data</b> · bucket = <b>grads</b> · grads size = model size <a href="#lab11">Training 9</a></span><div class="wa" data-scene="batchsize"></div></div><div class="ws"><span class="wsx">❌ set_epoch / DataLoader() start the work</span><span class="wso">✅ both only <b>store</b> settings · shuffle + workers start at the <b>first next(loader)</b> <a href="#lab11a">Training 2</a></span><div class="wa" data-scene="lazy"></div></div><div class="ws"><span class="wsx">❌ rank 0 builds W and shares it</span><span class="wso">✅ <b>each</b> rank builds its own random W → <code>DDP()</code> <b>broadcast</b> overwrites with rank 0's, <b>once</b> · hooks <b>registered</b> now, <b>run</b> in backward <a href="#lab11a">Training 2</a></span><div class="wa" data-scene="broadcast"></div></div><div class="ws"><span class="wsx">❌ step = fwd + bwd + all-reduce</span><span class="wso">✅ step = compute + <b>exposed</b> comm (hidden = free) <a href="#lab11">Training 9</a></span><div class="wa" data-scene="step"></div></div></div><details class="wsold"><summary>Earlier weak spots (14)</summary><div class="wsgrid"><div class="ws"><span class="wsx">❌ Reducer moves the data</span><span class="wso">✅ autograd <b>calls</b> · hook <b>copies</b> · Reducer <b>decides</b> · NCCL <b>moves</b> <a href="#lab11">Training 9</a></span><div class="wa" data-scene="reducer"></div></div><div class="ws"><span class="wsx">❌ reuse last bucket count</span><span class="wso">✅ add layers until size ≥ cap → count yourself <a href="#lab11">Training 9</a></span><div class="wa" data-scene="bucket"></div></div><div class="ws"><span class="wsx">❌ rank = GPU</span><span class="wso">✅ rank = <b>process</b> (CPU ranks too, gloo) <a href="#lab11">Training 9</a></span><div class="wa" data-scene="rank"></div></div><div class="ws"><span class="wsx">❌ no_sync → 0 calls</span><span class="wso">✅ calls = synced backwards × buckets; last one <b>always</b> syncs <a href="#lab10">Training 10</a></span><div class="wa" data-scene="nosync"></div></div><div class="ws"><span class="wsx">❌ rtt is caused by loss</span><span class="wso">✅ loss → cwnd ↓ → speed ≈ cwnd ÷ rtt · loss % = retrans ÷ sent <a href="#lab15">Linux 2</a></span><div class="wa" data-scene="rtt"></div></div><div class="ws"><span class="wsx">❌ next step: ss -ti again</span><span class="wso">✅ find WHERE: ip -s link / ethtool -S → mtr <a href="#lab15">Linux 2</a></span><div class="wa" data-scene="where"></div></div><div class="ws"><span class="wsx">❌ scheduler checks ResourceQuota</span><span class="wso">✅ <b>API server</b> → Forbidden · scheduler → Pending <a href="#lab8">Kubernetes 2</a></span><div class="wa" data-scene="quota"></div></div><div class="ws"><span class="wsx">❌ one rank reads + writes ckpt</span><span class="wso">✅ rank 0 <b>writes</b>, <b>all</b> ranks read <a href="#lab16">Training 11</a></span><div class="wa" data-scene="ckpt"></div></div><div class="ws"><span class="wsx">❌ data loading runs on GPU</span><span class="wso">✅ DataLoader + workers on <b>CPU</b>; batch crosses PCIe <a href="#lab11a">Training 2</a></span><div class="wa" data-scene="datacpu"></div></div><div class="ws"><span class="wsx">❌ data is always slowest</span><span class="wso">✅ read the setup → profile → widest block first <a href="#lab19">Training 12</a></span><div class="wa" data-scene="slowest"></div></div><div class="ws"><span class="wsx">❌ vmstat, then guess</span><span class="wso">✅ system → process → thread → syscall → app <a href="#lab20">Linux 4</a></span><div class="wa" data-scene="ladder"></div></div><div class="ws"><span class="wsx">❌ PCIe = only RAM ↔ GPU</span><span class="wso">✅ PCIe = the server's <b>main road</b>: RAM↔GPU, GPU↔NIC, GPU↔GPU without NVLink <a href="#lab0">Training 1</a></span><div class="wa" data-scene="pcie"></div></div><div class="ws"><span class="wsx">❌ NCCL is just an API</span><span class="wso">✅ NCCL <b>moves</b> the data (GPU kernels, picks the road) · API = torch.distributed <a href="#lab0">Training 1</a></span><div class="wa" data-scene="nccl"></div></div><div class="ws"><span class="wsx">❌ shuffle / seed = DataLoader settings (with DDP)</span><span class="wso">✅ with DDP: <code>DistributedSampler(ds, shuffle=True, seed=0)</code> · DataLoader gets <b>batch_size</b> but <b>no</b> shuffle (error if both) <a href="#lab2">Training 4</a></span><div class="wa" data-scene="shuffle"></div></div></div></details></details>
 </div>
 <div class="lab-main">
 <details class="area" id="area-training" open>
 <summary>Training (DDP) <span class="cnt">12 labs</span></summary>
-<section id="lab0">
+<section id="lab0" class="fold">
   <span class="tag">DDP · N1</span>
   <h2>Training 1 · The cluster: GPUs inside a node vs across nodes</h2>
   <div class="weakline">⚠ PCIe = server's main road (RAM↔GPU, GPU↔NIC) · NVLink = GPU↔GPU shortcut · NIC = exit to other servers<br>⚠ NCCL = the driver that moves data (not just an API) · torch.distributed = the API</div>
@@ -275,7 +281,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
   <div class="so"><b>So what:</b> data is built on the <b>CPU</b> (sampler → workers → pinned RAM), crosses <b>PCIe</b> once per batch at <code>.cuda()</code>, and from then on the tensors stay in <b>GPU memory</b> (the CPU just drives the loop and launches kernels). <details class="more"><summary>more</summary><code>backward()</code> is run by the <b>autograd engine</b>; DDP joins only through its <b>hooks</b>, and its Reducer hands full buckets to <b>NCCL</b>, which sends them on a separate stream while compute continues. <code>optimizer.step()</code> doesn't involve DDP or any communication.</details></div>
 </section>
 
-<section id="lab1">
+<section id="lab1" class="fold">
   <span class="tag">DDP · DL1</span>
   <h2>Training 3 · Who drives <code>for xb, yb in loader</code>?</h2>
   <svg class="hw" id="hw-lab1" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
@@ -290,7 +296,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 </section>
 
-<section id="lab2">
+<section id="lab2" class="fold">
   <span class="tag">DDP · D1 / D2</span>
   <h2>Training 4 · What changes when you remove the DistributedSampler?</h2>
   <svg class="hw" id="hw-lab2" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
@@ -310,7 +316,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 </section>
 
-<section id="lab6">
+<section id="lab6" class="fold">
   <span class="tag">DDP · W2</span>
   <h2>Training 5 · What does <code>set_epoch</code> change — and why don't ranks overlap?</h2>
   <svg class="hw" id="hw-lab6" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
@@ -328,7 +334,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 </section>
 
-<section id="lab7">
+<section id="lab7" class="fold">
   <span class="tag">DDP · W1</span>
   <h2>Training 6 · What do DataLoader workers do while the GPU trains?</h2>
   <svg class="hw" id="hw-lab7" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
@@ -348,7 +354,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 </section>
 
-<section id="lab3">
+<section id="lab3" class="fold">
   <span class="tag">DDP · U2 / M1</span>
   <h2>Training 7 · Where did the 24 seconds go?</h2>
   <div class="weakline">⚠ persistent_workers=True = workers <b>persist</b></div>
@@ -369,7 +375,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 </section>
 
-<section id="lab5">
+<section id="lab5" class="fold">
   <span class="tag">DDP · W2</span>
   <h2>Training 8 · Why <code>zero_grad()</code> every step?</h2>
   <svg class="hw" id="hw-lab5" viewBox="0 0 340 128" aria-label="where it runs: CPU or GPU"></svg>
@@ -435,7 +441,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 </section>
 
-<section id="lab10">
+<section id="lab10" class="fold">
   <span class="tag">DDP · D9</span>
   <h2>Training 10 · Gradient accumulation: all-reduce every micro-batch, or once?</h2>
   <div class="weakline">⚠ calls = synced backwards × buckets · last one <b>always</b> syncs</div>
@@ -467,7 +473,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
   <div class="so"><b>So what:</b> A is the ideal, but 128 may not fit in GPU memory. <details class="more"><summary>more</summary>B fits (32 at a time) but DDP syncs after <b>every</b> backward → 4× the communication. C keeps B's memory and gets back to A's communication: <code>.grad</code> sums locally because backward <b>adds (+=)</b>, so one all-reduce of the sum gives the same average. Keep the <b>last</b> micro-batch outside <code>no_sync</code>, or the ranks never sync.</details></div>
 </section>
 
-<section id="lab16">
+<section id="lab16" class="fold">
   <span class="tag">DDP · D11</span>
   <h2>Training 11 · Checkpoint &amp; resume: who writes, who reads, what's inside</h2>
   <div class="weakline">⚠ rank 0 <b>writes</b> · <b>all</b> ranks read</div>
@@ -515,7 +521,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 <details class="area" id="area-k8s" open>
 <summary>Kubernetes <span class="cnt">5 labs</span></summary>
-<section id="lab13">
+<section id="lab13" class="fold">
   <span class="tag">K8s · K1–K4</span>
   <h2>Kubernetes 1 · From <code>kubectl apply</code> to traffic: who reads which field?</h2>
   <div class="weakline">⚠ ResourceQuota = <b>API server</b> → Forbidden · scheduler → Pending</div>
@@ -529,7 +535,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
   <div class="so"><b>So what:</b> every K8s answer has three parts: <b>who</b> acts (API server admission / a controller / the scheduler / the kubelet / kube-proxy), <b>which field</b> it reads, and <b>where the failure shows up</b>. <details class="more"><summary>more</summary>Admission refuses → Forbidden, nothing created (if a controller made the request, look at its Events). Scheduler can't place → Pending. kubelet trouble → ImagePullBackOff, CrashLoopBackOff, OOMKilled.</details></div>
 </section>
 
-<section id="lab8">
+<section id="lab8" class="fold">
   <span class="tag">K8s · K3</span>
   <h2>Kubernetes 2 · A Pod isn't running — who said no?</h2>
   <div class="weakline">⚠ ResourceQuota = <b>API server</b> → Forbidden · scheduler → Pending</div>
@@ -547,7 +553,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 </section>
 
-<section id="lab17">
+<section id="lab17" class="fold">
   <span class="tag">K8s · K5</span>
   <h2>Kubernetes 3 · Where do Pods land? Spreading vs bin packing</h2>
   <div class="why"><b>Setup:</b> 4 nodes × 8 GPUs = 32 GPUs, all free. <details class="more"><summary>more</summary>Twelve 1-GPU Pods arrive one by one, then a 16-GPU training job (DDP). For every Pod the <b>scheduler</b> does two things: <b>filter</b> (which nodes have enough free GPUs?) and <b>score</b> (of those, which is best?). The scoring <b>policy</b> decides the picture. Pick a policy and a job shape, then press Next.</details></div>
@@ -575,7 +581,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
   <div class="so"><b>So what:</b> the <b>same 12 small Pods</b> leave very different free space. <details class="more"><summary>more</summary>Spreading → 5 free GPUs on every node: 20 free, but no node has 8 → a 2 × 8 job stays <b>Pending</b> (fragmentation). Bin packing → 2 whole nodes free → it runs. Asking for 4 × 4 instead fits the scattered space, but then more of its all-reduce crosses the slower network (Training 1). Trade-off: <b>start now</b> vs <b>run fast</b>.</details></div>
 </section>
 
-<section id="lab18">
+<section id="lab18" class="fold">
   <span class="tag">K8s · K6</span>
   <h2>Kubernetes 4 · A job of many Pods: one at a time vs gang scheduling</h2>
   <div class="why"><b>Setup:</b> 4 nodes × 8 GPUs. <details class="more"><summary>more</summary>Small, long-running jobs already use 3 GPUs on every node → <b>5 free per node, 20 free</b>. Two DDP jobs, <b>A</b> and <b>B</b>, arrive together. Each is 4 Pods × 4 GPUs = 16 GPUs, and <b>a DDP job can't train until all of its Pods are running</b> (every rank waits for the others at start-up). The default scheduler places <b>one Pod at a time</b> and doesn't know Pods belong together.</details></div>
@@ -600,7 +606,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
   <div class="so"><b>So what:</b> one Pod at a time, A and B each get half their Pods: 16 GPUs are <b>held but idle</b>, and both wait for each other forever (<b>deadlock</b>). <details class="more"><summary>more</summary>Gang scheduling asks "do <b>all</b> 4 Pods fit right now?" A does → it starts whole. B doesn't → it waits <b>holding nothing</b>, so the free GPUs stay usable by small jobs. When A finishes, B starts. Add reservation or priority so B can't be skipped forever.</details></div>
 </section>
 
-<section id="lab4">
+<section id="lab4" class="fold">
   <span class="tag">K8s · K2a / K2b / K2d</span>
   <h2>Kubernetes 5 · Delete a Pod, crash a container, send a request</h2>
   <p class="why">A Deployment (replicas: 3) behind a ClusterIP Service. Try each button.</p>
@@ -619,7 +625,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 <details class="area" id="area-linux" open>
 <summary>Linux <span class="cnt">4 labs</span></summary>
-<section id="lab14">
+<section id="lab14" class="fold">
   <span class="tag">Linux · L1–L4</span>
   <h2>Linux 1 · What each <code>vmstat</code> number is, in the hardware</h2>
   <div class="why">One machine with 4 CPU cores, RAM and a disk. <details class="more"><summary>more</summary>RAM is managed in <b>pages</b> (4 KB blocks). Pick a column: the map shows what physically happens (tasks on cores, pages moving between RAM and disk), and the vmstat line on top shows which number it makes go up.</details></div>
@@ -635,7 +641,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
   <div class="so"><b>So what:</b> vmstat counts three kinds of things. <details class="more"><summary>more</summary><b>Tasks</b>: r = running or waiting for a core, b = stuck waiting for the disk. <b>Time</b>: us / sy / id / wa = how each CPU second was spent. <b>Pages and blocks moving</b>: bi / bo = file data between disk and RAM, si / so = process memory pushed out to swap and pulled back. Read them together, then practise in Linux 3.</details></div>
 </section>
 
-<section id="lab15">
+<section id="lab15" class="fold">
   <span class="tag">Linux · L5</span>
   <h2>Linux 2 · Where network traffic goes: socket → TCP → interface → NIC</h2>
   <div class="weakline">⚠ loss → cwnd ↓ → slow · rtt ≠ loss · next: ip -s link → mtr</div>
@@ -651,7 +657,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
   <div class="so"><b>So what:</b> slow transfer → ask two questions. <details class="more"><summary>more</summary>Is the <b>pipe</b> full? (<code>sar -n DEV</code> on the interface, compared with the link speed.) Or is <b>one conversation</b> struggling? (<code>ss -ti</code> per connection: rtt, cwnd, retransmits; <code>sar -n ETCP</code> for retransmits machine-wide.)</details></div>
 </section>
 
-<section id="lab9">
+<section id="lab9" class="fold">
   <span class="tag">Linux · L1–L3</span>
   <h2>Linux 3 · Read a <code>vmstat 1</code> line — what's the bottleneck?</h2>
   <p class="why">An 8-core machine. Pick a scenario, guess the bottleneck from the numbers, then reveal.</p>
@@ -670,7 +676,7 @@ description: "Step-through animations: DataLoader loop, DistributedSampler, pers
 
 
 
-<section id="lab20">
+<section id="lab20" class="fold">
   <span class="tag">Linux · L6</span>
   <h2>Linux 4 · Training got 3× slower overnight: narrow it down, big → small</h2>
   <div class="weakline">⚠ system → process → thread → syscall → app</div>
@@ -2676,6 +2682,20 @@ lazy: {h:170, z:[["sm",8,24,110,64,"sampler","plain"],["dl",126,24,110,64,"DataL
      {at:{st:"dl",ep:"sm"}, hl:["sm"], cap:"set_epoch(3): <b>stores</b> epoch = 3. Nothing shuffled."},
      {at:{st:"dl",ep:"sm",w1:"wk",w2:"wk"}, hl:["wk"], a:[["dl","wk","D","next()"]], cap:"<b>first next(loader)</b> → NOW workers start"},
      {at:{st:"dl",ep:"sm",w1:"wk",w2:"wk",ix:"m"}, hl:["sm"], a:[["sm","m","D"]], cap:"…and the sampler shuffles with seed + epoch → <b>its own</b> indices"}]},
+capwhen: {h:150, z:[["ly",8,24,100,60,"layer done","gpu"],["ck",120,24,110,60,"cap = WHEN","plain"],["bk",242,24,110,60,"bucket = WHAT","gpu"],["m",8,98,344,44,"","blank"]],
+  c:[["a","L8 64","G"],["b","L7 64","G"],["q","cap 25","S"],["r","bucket = 64","N"]],
+  f:[{at:{a:"ly",q:"ck"}, hl:["ly"], cap:"each layer = <b>64 MiB</b> of grads. L8 is done."},
+     {at:{a:"ly",q:["ck","64 ≥ 25 → send","N"]}, hl:["ck"], cap:"cap 25: is 64 ≥ 25? <b>Yes → send now</b>"},
+     {at:{a:"bk",q:"ck",r:"m"}, hl:["bk"], a:[["ly","bk","G"]], cap:"the whole layer goes: bucket = <b>64</b>, not 25. A layer is never split."},
+     {at:{a:"ly",q:["ck","64 ≥ 100? wait","S"]}, hl:["ck"], cap:"now cap 100: 64 is not enough → wait for L7"},
+     {at:{a:"bk",b:"bk",q:["ck","128 ≥ 100 → send","N"],r:["m","bucket = 128","N"]}, hl:["bk"], a:[["ly","bk","G"]], cap:"+ L7 = 128 ≥ 100 → send. Bucket = <b>128</b>"},
+     {at:{q:["ck","cap 5","S"],a:"bk",r:["m","cap 5 = cap 25: both send 64, 8 times","N"]}, hl:["bk"], cap:"cap 5 → 64 again. <b>Same buckets as cap 25</b> → same speed"}]},
+batchsize: {h:150, z:[["d",8,24,100,54,"batch = data","cpu"],["g",120,24,232,54,"grads → buckets","gpu"],["l",4,96,56,24,"backward","lbl"],["s",66,96,60,24,"short","bar opt"],["t",66,96,270,24,"much longer","bar opt"]],
+  c:[["b","64 samples","D"],["w","512 MiB","G"]],
+  f:[{at:{b:"d"}, hl:["d"], cap:"8 layers × 64 MiB. Batch = <b>data</b>: 64 samples per GPU"},
+     {at:{b:"d",w:"g"}, show:["s"], hl:["g"], a:[["d","g","G"]], cap:"backward → <b>one grad per weight</b> = 512 MiB"},
+     {at:{b:["d","512 samples"],w:"g"}, show:["t"], hl:["d"], cap:"batch 512: backward takes longer, but grads are <b>still 512 MiB</b>"},
+     {at:{b:["d","512 samples"],w:["g","16 layers → 1024 MiB"]}, show:["t"], hl:["g"], cap:"only a <b>bigger model</b> makes the grads bigger"}]},
 persist: {h:140, z:[["e1",8,24,168,60,"epoch 1","cpu"],["e2",184,24,168,60,"epoch 2","cpu"],["m",8,96,344,36,"","blank"]],
   c:[["w1","worker 1","D"],["w2","worker 2","D"],["t","persistent_workers=False","S"]],
   f:[{at:{w1:"e1",w2:"e1",t:"m"}, cap:"epoch 1: 2 workers"},
@@ -2686,4 +2706,16 @@ persist: {h:140, z:[["e1",8,24,168,60,"epoch 1","cpu"],["e2",184,24,168,60,"epoc
 const WA_LEGEND = '<div class="walegend"><span><i class="lgW"></i>weights</span><span><i class="lgG"></i>grads</span><span><i class="lgD"></i>data / indices</span><span><i class="lgC"></i>comm (NCCL moves)</span><span><i class="lgS"></i>stored only</span><span><i class="lgX"></i>wrong / error</span><span><i class="lgcpu"></i>CPU</span><span><i class="lggpu"></i>GPU</span></div>';
 
 document.getElementById("walg").innerHTML = WA_LEGEND; waMountAll();
+
+/* fold / unfold labs: tap a title; links to a folded lab open it */
+document.querySelectorAll('section[id^="lab"] h2').forEach(h => {
+  const sec = h.closest("section"), sync = () => h.setAttribute("aria-expanded", !sec.classList.contains("fold"));
+  h.tabIndex = 0; h.setAttribute("role", "button"); sync();
+  const flip = () => { sec.classList.toggle("fold"); sync(); };
+  h.addEventListener("click", flip);
+  h.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+});
+function unfold(hash){ const s = /^#lab\w+$/.test(hash || "") && document.querySelector(hash); if (s){ s.classList.remove("fold"); const h = s.querySelector("h2"); if (h) h.setAttribute("aria-expanded", "true"); } return s; }
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest('a[href^="#lab"]'); if (a) unfold(a.getAttribute("href")); }, true);
+{ const s = unfold(location.hash); if (s) s.scrollIntoView(); }
 </script>
